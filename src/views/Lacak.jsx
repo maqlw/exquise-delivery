@@ -3,7 +3,7 @@ import MapSVG from "../components/MapSVG.jsx";
 import { Pill, Phone, Empty, Timeline, StatusPill, Search } from "../components/ui.jsx";
 import { HistoryList, WaBubbles } from "../components/OrderModals.jsx";
 import { VIA, status, hhmm, dmy, fmtTime, km, minutes, TUNE } from "../lib/logic.js";
-import { trackUrl, addressHistory, waLogs, sb, SITE } from "../lib/api.js";
+import { trackUrl, addressHistory, waLogs, sb, TRACK } from "../lib/api.js";
 
 export const copy = (text, toast) => navigator.clipboard?.writeText(text).then(() => toast("Link disalin"), () => toast("Salin manual: " + text));
 
@@ -18,7 +18,7 @@ function Detail({ o, ctx }) {
   const [hist, setHist] = useState([]), [wa, setWa] = useState([]);
   useEffect(() => { if (readOnly) return; addressHistory(o.id).then(setHist).catch(() => {}); waLogs(o.id).then(setWa).catch(() => {}); }, [o.id, o.ship]);
   const [grp, setGrp] = useState(null); // link grup kalau pemesan ini sudah jadi pesanan grup
-  useEffect(() => { setGrp(null); if (o.phoneSender && !readOnly) sb.from("order_groups").select("token").eq("sender_phone", o.phoneSender).eq("ship_date", o.ymd).maybeSingle().then(({ data }) => data && setGrp(`${SITE}/g/${data.token}`)); }, [o.id]);
+  useEffect(() => { setGrp(null); if (o.phoneSender && !readOnly) sb.from("order_groups").select("token").eq("sender_phone", o.phoneSender).eq("ship_date", o.ymd).maybeSingle().then(({ data }) => data && setGrp(`${TRACK}/g/${data.token}`)); }, [o.id]);
   const s = status(o), info = courierInfo(P, couriers, routes, o), started = info.route?.started_at && !info.route?.finished_at, pos = started ? positions[info.c.id] : null;
   let eta = info.r ? info.r.eta[o.code] : null, ahead = 0;
   if (s === "jalan" && pos) { let m = 0, p = pos;

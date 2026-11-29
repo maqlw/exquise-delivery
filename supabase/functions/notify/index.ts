@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const SITE = "https://delivery.exquisepatisserie.space";
+const SITE = "https://track.exquiseasia.group"; // domain pendek untuk link lacak yang dibagikan
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

@@ -2,7 +2,7 @@ import Accounts from "./Accounts.jsx";
 import { useEffect, useState } from "react";
 import { Field } from "../components/ui.jsx";
 import { AreaPicker } from "../components/AreaPicker.jsx";
-import { sb, saveSetting, updateOrder, toDb, fonnteApi } from "../lib/api.js";
+import { sb, TRACK, saveSetting, updateOrder, toDb, fonnteApi } from "../lib/api.js";
 import { TUNE, BATCH, recompute, normPhone, VIA, BUILTIN_VIA, viaKey } from "../lib/logic.js";
 
 const parseLL = v => { const m = String(v).match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); return m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180 ? [+m[1], +m[2]] : null; };
@@ -166,7 +166,7 @@ function InternalLink({ toast }) {
     setT(data ?? null); if (a !== "get") toast(a === "new" ? "Link pantau baru dibuat. Link lama tidak berlaku lagi." : "Link pantau dimatikan");
   }
   useEffect(() => { run("get"); }, []);
-  const url = t ? `${location.origin}/pantau/${t}` : null;
+  const url = t ? `${TRACK}/p/${t}` : null;
   return (<section className="panel"><h2>Link pantau internal</h2>
     <p className="note">Untuk tim internal melihat status & posisi pesanan <b>tanpa login</b> (hanya lihat, No HP pelanggan disamarkan). Siapa pun yang memegang link ini bisa membukanya, jadi bagikan hanya ke tim. Kalau bocor, klik <b>Buat link baru</b>: link lama langsung tidak berlaku.</p>
     {t === undefined ? <p className="note">Memuat…</p> : url ? <div className="linkbox"><code>{url}</code><button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(url).then(() => toast("Link disalin"), () => toast("Salin manual: " + url))}>Salin link</button></div>

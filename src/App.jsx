@@ -40,8 +40,9 @@ const useHash = () => { const [h, setH] = useState(location.hash.slice(1)); useE
 
 export default function App() {
   const track = location.pathname.match(/^\/(?:lacak|l)\/([A-Za-z0-9]+)/), grp = location.pathname.match(/^\/g\/([A-Za-z0-9]+)/);
-  const invoice = location.pathname.match(/^\/invoice\/([A-Za-z0-9]+)/), provider = /^\/penyedia\/?$/.test(location.pathname);
-  const pantau = location.pathname.match(/^\/pantau\/([a-f0-9]{32})\/?$/); // pantau internal tanpa login
+  const pub = location.hostname.startsWith("track."); // domain share: hanya halaman publik, tanpa login
+  const invoice = !pub && location.pathname.match(/^\/invoice\/([A-Za-z0-9]+)/), provider = !pub && /^\/penyedia\/?$/.test(location.pathname);
+  const pantau = location.pathname.match(/^\/(?:p|pantau)\/([A-Za-z0-9]{8,32})\/?$/); // pantau internal tanpa login
   const [session, setSession] = useState(undefined), [role, setRole] = useState(null), [me, setMe] = useState(null);
   useEffect(() => {
     if (track || grp || invoice || provider || pantau) return;
@@ -63,7 +64,7 @@ export default function App() {
   if (invoice) return <InvoicePage token={invoice[1]} />;
   if (provider) return <ProviderApp />;
   if (grp) return <TrackGroup token={grp[1]} />;
-  if (/^\/cek\/?$/.test(location.pathname)) return <CekPage />;
+  if (pub || /^\/cek\/?$/.test(location.pathname)) return <CekPage />;
   if (session === undefined || (session && !role)) return <div className="login"><span className="spin" aria-label="Memuat" /></div>;
   if (!session) return <Login />;
   if (role === "kurir") return <CourierScreen />;

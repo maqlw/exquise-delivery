@@ -3,7 +3,7 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
 // Tagihan: kirim invoice lewat WhatsApp (gateway) / email (SMTP Hostinger), tes kirim, dan kabari penyedia soal top up.
 // Secret email: SMTP_USER, SMTP_PASS (opsional SMTP_HOST, default smtp.hostinger.com; port 465 SSL).
-const SITE = "https://delivery.exquisepatisserie.space";
+const SITE = "https://delivery.exquiseasia.group";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const rp = (n: number) => "Rp " + Number(n || 0).toLocaleString("id-ID");
