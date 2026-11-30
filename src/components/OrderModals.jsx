@@ -97,18 +97,17 @@ function PhotoPick({ id, label, hint, prev, onPick }) {
     {prev && <img className="proof" src={prev} alt={`Pratinjau ${label.toLowerCase()}`} style={{ marginTop: 6 }} />}</div>);
 }
 
-// need = foto sebelum & sesudah wajib (kurir). Admin yang menandai sampai untuk pihak ketiga boleh tanpa foto.
+// need = foto penerima wajib (kurir). Admin yang menandai sampai untuk pihak ketiga boleh tanpa foto.
 export function SampaiForm({ order, onClose, onSave, need }) {
   const [name, setName] = useState(order.receivedBy || order.recipient), [rel, setRel] = useState(order.receivedRel || REL[0]);
-  const [files, setFiles] = useState({}), [prev, setPrev] = useState({ before: order.beforeArchived ? null : order.proofBefore, after: order.archived ? null : order.proof });
+  const [file, setFile] = useState(null), [prev, setPrev] = useState(order.archived ? null : order.proof);
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const pick = k => f => { setFiles(x => ({ ...x, [k]: f })); setPrev(x => ({ ...x, [k]: URL.createObjectURL(f) })); };
+  const pick = f => { setFile(f); setPrev(URL.createObjectURL(f)); };
   async function save() {
     if (!name.trim()) return setErr("Nama penerima barang wajib diisi.");
-    const miss = need ? [["before", "sebelum diserahkan"], ["after", "sesudah diterima"]].filter(([k]) => !files[k] && !prev[k]).map(x => x[1]) : [];
-    if (miss.length) return setErr(`Foto ${miss.join(" dan ")} wajib diisi.`);
+    if (need && !file && !prev) return setErr("Foto penerima wajib diisi.");
     setBusy(true); setErr("");
-    try { await onSave({ name: name.trim(), rel, file: files.after, fileBefore: files.before }); } catch (x) { setErr(x.message + (/fetch|network|timeout|failed/i.test(x.message) ? " · Sinyal bermasalah: coba Simpan lagi, foto tidak perlu diulang." : "")); setBusy(false); }
+    try { await onSave({ name: name.trim(), rel, file }); } catch (x) { setErr(x.message + (/fetch|network|timeout|failed/i.test(x.message) ? " · Sinyal bermasalah: coba Simpan lagi, foto tidak perlu diulang." : "")); setBusy(false); }
   }
   return (
     <Modal title={`Pesanan sampai · ${order.code}`} onClose={onClose}
@@ -118,8 +117,7 @@ export function SampaiForm({ order, onClose, onSave, need }) {
         <Field id="s-rel" full label="Siapa yang menerima? *"><select id="s-rel" value={rel} onChange={e => { const v = e.target.value; setRel(v);
           if (v === REL[0]) setName(order.recipient); else if (name.trim() === order.recipient) setName(""); /* diterima orang lain: nama wajib diisi ulang */ }}>{REL.map(r => <option key={r}>{r}</option>)}</select></Field>
         <Field id="s-name" full label={rel === REL[0] ? "Nama penerima barang *" : `Nama yang menerima (${rel.toLowerCase()}) *`}><input id="s-name" value={name} onChange={e => setName(e.target.value)} autoComplete="off" placeholder={rel === REL[0] ? order.recipient : "mis. Aldi"} /></Field>
-        <PhotoPick id="s-before" label={`Foto sebelum diserahkan${need ? " *" : ""}`} hint="Kue di depan alamat, sebelum diberikan" prev={prev.before} onPick={pick("before")} />
-        <PhotoPick id="s-after" label={`Foto sesudah diterima${need ? " *" : ""}`} hint="Penerima / satpam memegang kue" prev={prev.after} onPick={pick("after")} />
+        <PhotoPick id="s-after" label={`Foto penerima${need ? " *" : ""}`} hint="Penerima / satpam memegang kue" prev={prev} onPick={pick} />
       </div>
       {err && <p className="ferr" role="alert">{err}</p>}
     </Modal>
