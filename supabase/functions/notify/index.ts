@@ -27,12 +27,14 @@ Deno.serve(async (req) => {
   const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
-  const { data: o, error } = await asUser.from("orders").select("id, code, item, address, token, ship_date, sender, sender_phone, recipient, recipient_phone, receiver_name, receiver_relation, fail_reason, status").eq("id", order_id).maybeSingle();
+  // Panggilan dari fungsi server (lalamove: status otomatis) memakai kunci service: baca langsung, tanpa RLS.
+  const server = req.headers.get("Authorization") === `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`;
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: o, error } = await (server ? admin : asUser).from("orders").select("id, code, item, address, token, ship_date, sender, sender_phone, recipient, recipient_phone, receiver_name, receiver_relation, fail_reason, status").eq("id", order_id).maybeSingle();
   if (error || !o) return json({ error: "Pesanan tidak ditemukan atau tidak boleh diakses" }, 403);
   if (kind === "kirim" && o.status !== "jalan") return json({ error: "Pesanan belum berstatus Dalam perjalanan" }, 409);
   if (kind === "sampai" && o.status !== "sampai") return json({ error: "Pesanan belum berstatus Sampai" }, 409);
 
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: st } = await admin.from("settings").select("value").eq("key", "wa_templates").maybeSingle();
   const tpl = (k: string) => (st?.value?.[k] || DEFAULT[k]).trim();
   const vars: Record<string, string> = {
