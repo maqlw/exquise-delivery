@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v053** | 01/12/2026 | Menu Lacak: pencarian (minimal 3 huruf) sekarang mencari di **semua tanggal**, bukan hanya tanggal yang sedang dipilih. Tanggal kirim tampil di bawah kode pesanan. Klik hasil dari tanggal lain otomatis pindah ke tanggal itu supaya rute dan posisi kurirnya ikut tampil. |
 | **v052** | 30/11/2026 | Foto bukti saat sampai kembali jadi **1 foto: foto penerima** (kamera atau galeri), wajib untuk kurir. Foto "sebelum diserahkan" dari pesanan lama tetap bisa dilihat. |
 | **v051** | 29/11/2026 | Cek pengiriman tanpa login sekarang pakai **nama pemesan + nama penerima** (dulu No HP + nama; sebagian besar pesanan tidak punya No HP pemesan). Cukup satu kata dari tiap nama. Dibatasi 10 pencarian per 15 menit per jaringan. Halaman depan `track.exquiseasia.group` langsung ke cek pengiriman. |
 | **v050** | 29/11/2026 | **Domain baru.** Aplikasi (admin & kurir) di `delivery.exquiseasia.group`; link yang dibagikan (lacak customer, grup, pantau internal) di `track.exquiseasia.group`, yang hanya menampilkan halaman publik (tanpa login). Link WA ke customer dan link invoice ikut pindah. Link pantau internal jadi pendek: `/p/<10 karakter>` (dulu `/pantau/<32 karakter>`), berlaku setelah klik "Buat link baru". Domain lama tetap jalan, link lama tetap bisa dibuka. |

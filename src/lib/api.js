@@ -36,6 +36,13 @@ export async function loadMaster() {
 export const saveSetting = async (key, value) => must(await sb.from("settings").upsert({ key, value, updated_at: new Date().toISOString() }));
 // Laporan: pesanan dalam rentang tanggal kirim (inklusif).
 export const reportOrders = async (from, to) => must(await sb.from("orders").select("ship_date, status, via, origin_id, area, lat, lng, sent_at, delivered_at, llm_price, llm_status").gte("ship_date", from).lte("ship_date", to).limit(10000));
+// Cari pesanan di SEMUA tanggal (menu Lacak). Tanda kutip membuat koma/kurung di kata kunci aman untuk filter or().
+export async function searchOrders(q) {
+  const s = q.replace(/["\\%]/g, " ").trim(), d = s.replace(/\D/g, "").replace(/^0/, ""); // 0812… dicari sebagai 812… (tersimpan 62812…)
+  const f = ["code", "recipient", "sender", "recipient_phone"].map(c => `${c}.ilike."%${s}%"`);
+  if (d.length >= 4) f.push(`recipient_phone.ilike."%${d}%"`);
+  return must(await sb.from("orders").select("*").or(f.join(",")).order("ship_date", { ascending: false }).limit(100)).map(fromDb);
+}
 export async function loadDay(ymd) {
   const orders = must(await sb.from("orders").select("*").eq("ship_date", ymd).order("created_at", { ascending: false })).map(fromDb);
   const routes = must(await sb.from("routes").select("id, origin_id, batch, courier_id, started_at, finished_at, stops_done_at, return_status, return_requested_at, return_note, returned_at, route_stops(order_id, seq, eta_min)").eq("ship_date", ymd));

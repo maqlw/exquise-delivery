@@ -3,7 +3,7 @@ import MapSVG from "../components/MapSVG.jsx";
 import { Pill, Phone, Empty, Timeline, StatusPill, Search } from "../components/ui.jsx";
 import { HistoryList, WaBubbles } from "../components/OrderModals.jsx";
 import { VIA, status, hhmm, dmy, fmtTime, km, minutes, TUNE } from "../lib/logic.js";
-import { trackUrl, addressHistory, waLogs, sb, TRACK } from "../lib/api.js";
+import { trackUrl, addressHistory, waLogs, searchOrders, sb, TRACK } from "../lib/api.js";
 
 export const copy = (text, toast) => navigator.clipboard?.writeText(text).then(() => toast("Link disalin"), () => toast("Salin manual: " + text));
 
@@ -62,19 +62,30 @@ function Detail({ o, ctx }) {
 
 export default function Lacak(ctx) {
   const { orders, P, couriers, routes, ui, setUi } = ctx;
+  // Pencarian menembus semua tanggal (admin). Pantau internal tanpa login tetap per tanggal: datanya hanya 1 hari.
+  const [more, setMore] = useState([]), key = ui.q.trim();
+  useEffect(() => {
+    if (ctx.readOnly || key.length < 3) return setMore([]);
+    const t = setTimeout(() => searchOrders(key).then(setMore).catch(() => setMore([])), 300);
+    return () => clearTimeout(t);
+  }, [key]);
   if (!orders.length) return <Empty title="Belum ada pengiriman" desc={ctx.readOnly ? "Belum ada pesanan di tanggal ini." : "Upload file Excel atau tambah pesanan manual dulu."}>{!ctx.readOnly && <a className="btn primary" href="#upload">Ke Data pengiriman</a>}</Empty>;
   const sel = orders.find(o => o.id === ui.lacak), q = ui.q.toLowerCase();
-  const rows = orders.filter(o => !q || (o.code + " " + o.recipient + " " + o.sender + " " + (o.phone || "")).toLowerCase().includes(q));
+  const here = orders.filter(o => !q || (o.code + " " + o.recipient + " " + o.sender + " " + (o.phone || "")).toLowerCase().includes(q));
+  const rows = [...here, ...more.filter(o => !orders.some(x => x.id === o.id))];
+  // Pesanan di tanggal lain: pindah ke tanggalnya dulu supaya rute, kurir, dan posisinya ikut termuat.
+  const open = async o => { if (!orders.some(x => x.id === o.id)) { await ctx.reload(o.ymd); ctx.toast(`Pindah ke tanggal kirim ${dmy(o.ymd)}`); } setUi({ ...ui, lacak: o.id }); };
   return (<>
-    <h1>Lacak pesanan</h1><p className="sub">Cari pesanan, lalu klik untuk melihat alurnya, posisi kurir, dan detail lainnya.</p>
+    <h1>Lacak pesanan</h1><p className="sub">Cari pesanan, lalu klik untuk melihat alurnya, posisi kurir, dan detail lainnya.{!ctx.readOnly && " Pencarian (minimal 3 huruf) mencakup semua tanggal."}</p>
     <div className={`lacak ${sel ? "has-sel" : ""}`}>
       <section className="panel list"><Search value={ui.q} onChange={v => setUi({ ...ui, q: v })} placeholder="Cari kode, penerima, pemesan, atau No HP" />
         <div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Kode</th><th>Penerima</th><th>Pemesan</th><th>Status</th><th>Kiriman</th></tr></thead><tbody>
           {rows.map(o => { const info = courierInfo(P, couriers, routes, o); return (
-            <tr key={o.id} className={sel === o ? "sel" : ""} tabIndex={0} aria-label={`Lihat ${o.recipient}`} onClick={() => setUi({ ...ui, lacak: o.id })} onKeyDown={e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setUi({ ...ui, lacak: o.id }))}>
-              <td data-label="Kode"><span className="mono">{o.code}</span></td><td data-label="Penerima"><div className="addr">{o.recipient}</div><Phone p={o.phone} /></td>
+            <tr key={o.id} className={sel === o ? "sel" : ""} tabIndex={0} aria-label={`Lihat ${o.recipient}`} onClick={() => open(o)} onKeyDown={e => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open(o))}>
+              <td data-label="Kode"><span className="mono">{o.code}</span><div className="meta">{dmy(o.ymd)}</div></td><td data-label="Penerima"><div className="addr">{o.recipient}</div><Phone p={o.phone} /></td>
               <td data-label="Pemesan">{o.sender}</td><td data-label="Status"><StatusPill o={o} /></td><td data-label="Kiriman">{info.c ? info.c.name : VIA[o.via]}</td></tr>); })}
-          {!rows.length && <tr><td colSpan="5" className="meta">Tidak ada pesanan yang cocok.</td></tr>}</tbody></table></div></section>
+          {!rows.length && <tr><td colSpan="5" className="meta">Tidak ada pesanan yang cocok.</td></tr>}</tbody></table></div>
+        {more.length === 100 && <p className="note">Hasil dari tanggal lain dibatasi 100 pesanan terbaru. Perjelas kata kuncinya kalau belum ketemu.</p>}</section>
       <div className="detail stack">{sel ? <Detail o={sel} ctx={ctx} key={sel.id} /> : <section className="panel empty"><h2>Pilih pesanan</h2><p className="sub">Klik salah satu baris di daftar untuk melihat detailnya.</p></section>}</div>
     </div>
   </>);
