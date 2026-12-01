@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./lib/api.js";
-import { plan, status, todayYmd } from "./lib/logic.js";
+import { plan, status, todayYmd, dmy } from "./lib/logic.js";
 import { useToast, Logo } from "./components/ui.jsx";
 import { WilList } from "./components/AreaPicker.jsx";
 import HomeRequests from "./components/HomeRequests.jsx";
@@ -129,6 +129,14 @@ function Admin({ email, me }) {
       const res = await api.notify(o.id, "sampai"), logs = (await api.waLogs(o.id)).filter(l => l.kind === "sampai" && l.created_at >= at);
       setModal({ kind: "wa", title: `Sampai · ${o.code}`, result: res, logs }); reload();
     },
+    // Pesanan gagal dikirim ulang di tanggal lain: lepas dari rute lama, status kembali draft, token (link lacak) tetap.
+    async resched(o, existing) {
+      await api.unrouteOrder(existing.id);
+      o.issues = [...o.issues.filter(([, m]) => !/Dijadwalkan ulang/.test(m)), ["warn", `Dijadwalkan ulang dari ${dmy(existing.ymd)} (gagal: ${existing.failReason || "-"})`]];
+      await api.updateOrder(existing.id, { ...api.toDb(o), status: "draft", fail_reason: null, sent_at: null, delivered_at: null, receiver_name: null, receiver_relation: null, batch_forced: null, assigned_courier: null,
+        llm_order_id: null, llm_stop_id: null, llm_status: null, llm_price: null, ext_link: null }); // order Lalamove/pihak ketiga lama tidak ikut: pesan ulang
+      setModal(null); toast(`${existing.code} dijadwalkan ulang ke ${dmy(o.ymd)}`); await reload(o.ymd);
+    },
     async remove(o) { await api.deleteOrder(o.id); setModal(null); toast(`Pesanan ${o.code} dihapus`); reload(); },
   };
   const close = () => setModal(null);
@@ -153,7 +161,9 @@ function Admin({ email, me }) {
       <div className="viewport"><main><ServiceBanner svc={svc} /><WaAlert wa={wa} settings={master.settings} /><HomeRequests {...ctx} /><div key={view} className={`page-in ${dir}`}><View {...ctx} /></div></main></div>
     </div>
       {modal?.kind === "form" && <OrderForm order={modal.order} history={modal.history} origins={master.origins} defaults={{ ymd: date, origin: ui.origin, via: "internal" }} onClose={close} onSave={o => act.saveForm(o, modal.order)} />}
-      {modal?.kind === "update" && <UpdateChoice order={modal.order} onClose={close} onKirim={() => act.kirim(modal.order)} onSampai={() => setModal({ kind: "sampai", order: modal.order })} />}
+      {modal?.kind === "update" && <UpdateChoice order={modal.order} onClose={close} onKirim={() => act.kirim(modal.order)} onSampai={() => setModal({ kind: "sampai", order: modal.order })}
+        onResched={() => setModal({ kind: "resched", order: modal.order })} />}
+      {modal?.kind === "resched" && <OrderForm resched order={{ ...modal.order, ymd: modal.order.ymd < todayYmd() ? todayYmd() : modal.order.ymd }} origins={master.origins} onClose={close} onSave={o => act.resched(o, modal.order)} />}
       {modal?.kind === "sampai" && <SampaiForm order={modal.order} onClose={close} onSave={v => act.sampai(modal.order, v)} />}
       {modal?.kind === "hapus" && <ConfirmDelete order={modal.order} onClose={close} onDelete={() => act.remove(modal.order)} />}
       {modal?.kind === "wa" && <WaResult title={modal.title} result={modal.result} logs={modal.logs} onClose={close} />}

@@ -181,7 +181,7 @@ export function readSheets(XLSX, wb) {
 }
 // Hitung ulang catatan sistem, batas jam, dan titik peta dari isi pesanan.
 export function recompute(o) {
-  o.issues = (o.issues || []).filter(([, m]) => /Digabung|Carry over|Tanpa nomor GD|Ditambahkan manual|menu Kurir|driver di Excel|No HP pemesan/.test(m));
+  o.issues = (o.issues || []).filter(([, m]) => /Digabung|Carry over|Tanpa nomor GD|Ditambahkan manual|menu Kurir|driver di Excel|No HP pemesan|Dijadwalkan ulang/.test(m));
   o.out = false; o.lat = null; o.lng = null; o.area = null;
   if (o.phoneBad) o.issues.push(["warn", "No HP penerima tidak valid"]);
   else if (isLandline(o.phone)) o.issues.push(["info", "No penerima telepon rumah/kantor: bisa ditelepon, WA tidak dikirim"]);

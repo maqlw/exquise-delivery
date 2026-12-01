@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v057** | 01/12/2026 | Fitur **Jadwalkan ulang** untuk pesanan gagal (ditolak, salah alamat, kue rusak): Update → "3 · Jadwalkan ulang", pilih tanggal kirim baru dan ganti alamat bila perlu. Pesanan kembali ke daftar kirim di tanggal itu, link lacak customer tetap sama, alasan gagal & tanggal lama dicatat di pesanan, perubahan alamat masuk riwayat alamat. Order Lalamove/pihak ketiga lama dilepas supaya bisa dipesan ulang. |
 | **v056** | 01/12/2026 | Kolom driver Excel berisi nama jasa kirim pihak ketiga yang ada di Pengaturan (mis. "ANTERAJA" untuk "ANTER AJA") sekarang langsung masuk ke jasa kirim itu, tidak lagi dibilang "bukan nama kurir". Penulisan dengan/tanpa spasi atau tanda dianggap sama. 82 alamat ANTERAJA tanggal 03/12 yang terlanjur ter-upload sudah dipindah ke AnterAja. |
 | **v055** | 01/12/2026 | Perbaikan: WhatsApp otomatis untuk pesanan **Lalamove** (status diambil/sampai dari Lalamove) tidak terkirim sejak ±26/11 karena fungsi WA menolak panggilan dari server. Sekarang panggilan server dibaca langsung. WA dari kurir internal tidak terdampak. |
 | **v054** | 01/12/2026 | Link pantau internal (tanpa login) juga bisa mencari di **semua tanggal**, sama seperti menu Lacak admin. No HP tetap disamarkan. Klik hasil dari tanggal lain otomatis pindah ke tanggal itu. |

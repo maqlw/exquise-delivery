@@ -7,7 +7,7 @@ import { lalamove } from "../lib/api.js";
 
 const toMin = t => t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null;
 
-export function OrderForm({ order, origins, defaults, onClose, onSave, history = [] }) {
+export function OrderForm({ order, origins, defaults, onClose, onSave, history = [], resched }) { // resched = jadwalkan ulang pesanan gagal
   const v = order || defaults;
   const onRoad = ["jalan", "sampai", "gagal"].includes(v.ship); // batch tidak bisa dipindah setelah pesanan dibawa kurir
   const [f, setF] = useState({
@@ -40,8 +40,9 @@ export function OrderForm({ order, origins, defaults, onClose, onSave, history =
     try { await onSave(o); } catch (x) { setErr(/duplicate/.test(x.message) ? "No Pengiriman sudah ada." : x.message); setBusy(false); }
   }
   return (
-    <Modal title={order ? `Edit pesanan ${order.code}` : "Tambah pesanan manual"} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Batal</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : order ? "Simpan perubahan" : "Tambah pesanan"}</button></>}>
+    <Modal title={resched ? `Jadwalkan ulang ${order.code}` : order ? `Edit pesanan ${order.code}` : "Tambah pesanan manual"} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Batal</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : resched ? "Jadwalkan ulang" : order ? "Simpan perubahan" : "Tambah pesanan"}</button></>}>
+      {resched && <p className="note">Gagal sebelumnya: <b>{order.failReason || "-"}</b>. Pilih tanggal kirim baru, ganti alamat bila salah, lalu simpan. Pesanan kembali ke daftar kirim di tanggal itu dan link lacak customer tetap sama.</p>}
       <div className="form">
         <Field id="f-date" label="Tanggal kirim *"><input type="date" id="f-date" value={f.ymd} onChange={set("ymd")} /></Field>
         <Field id="f-gd" label="No Pengiriman"><input id="f-gd" value={f.gd} onChange={set("gd")} placeholder="Kosongkan untuk kode otomatis" readOnly={!!order} /></Field>
@@ -75,7 +76,7 @@ export const HistoryList = ({ items }) => (
   <ul className="hist">{items.map(h => <li key={h.id}><div className="meta">{new Date(h.changed_at).toLocaleDateString("id-ID")} {fmtTime(h.changed_at)}</div><div><s>{h.old_address}</s></div><div>→ {h.new_address}</div></li>)}</ul>
 );
 
-export function UpdateChoice({ order, onClose, onKirim, onSampai }) {
+export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched }) {
   const s = status(order), canKirim = !["jalan", "sampai", "pickup"].includes(s), canSampai = ["jalan", "pickup", "pihak3", "gagal"].includes(s);
   const [busy, setBusy] = useState(false);
   return (
@@ -83,6 +84,7 @@ export function UpdateChoice({ order, onClose, onKirim, onSampai }) {
       <p className="sub">{order.recipient} · {order.item} · <Pill s={s} /></p>
       <button className="opt" disabled={!canKirim || busy} onClick={async () => { setBusy(true); await onKirim(); }}><b>1 · Kirim</b><span>{busy ? "Mengirim WhatsApp…" : "Status jadi Dalam perjalanan. WhatsApp ke pemesan (dengan link lacak) dan ke penerima."}</span></button>
       <button className="opt" disabled={!canSampai || busy} onClick={onSampai}><b>2 · Sampai</b><span>{canSampai ? "Isi nama penerima barang, status penerima, dan foto bukti. WhatsApp konfirmasi ke pemesan." : "Tekan Kirim dulu sebelum menandai sampai."}</span></button>
+      {s === "gagal" && onResched && <button className="opt" disabled={busy} onClick={onResched}><b>3 · Jadwalkan ulang</b><span>Ditolak / salah alamat / kue rusak: pilih tanggal kirim baru dan ganti alamat bila perlu. Link lacak customer tetap sama.</span></button>}
     </Modal>
   );
 }
