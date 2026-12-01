@@ -3,7 +3,9 @@ import MapSVG from "../components/MapSVG.jsx";
 import { Pill, Phone, Empty, Timeline, StatusPill, Search } from "../components/ui.jsx";
 import { HistoryList, WaBubbles } from "../components/OrderModals.jsx";
 import { VIA, status, hhmm, dmy, fmtTime, km, minutes, TUNE } from "../lib/logic.js";
-import { trackUrl, addressHistory, waLogs, searchOrders, sb, TRACK } from "../lib/api.js";
+import { trackUrl, addressHistory, waLogs, attempts, searchOrders, sb, TRACK } from "../lib/api.js";
+const rp = n => n == null ? "–" : "Rp " + Number(n).toLocaleString("id-ID");
+
 
 export const copy = (text, toast) => navigator.clipboard?.writeText(text).then(() => toast("Link disalin"), () => toast("Salin manual: " + text));
 
@@ -15,8 +17,8 @@ function courierInfo(P, couriers, routes, o) {
 
 function Detail({ o, ctx }) {
   const { P, couriers, routes, positions, origins, toast, act, setUi, ui, readOnly } = ctx; // readOnly = pantau internal tanpa login
-  const [hist, setHist] = useState([]), [wa, setWa] = useState([]);
-  useEffect(() => { if (readOnly) return; addressHistory(o.id).then(setHist).catch(() => {}); waLogs(o.id).then(setWa).catch(() => {}); }, [o.id, o.ship]);
+  const [hist, setHist] = useState([]), [wa, setWa] = useState([]), [tries, setTries] = useState([]);
+  useEffect(() => { if (readOnly) return; addressHistory(o.id).then(setHist).catch(() => {}); waLogs(o.id).then(setWa).catch(() => {}); attempts(o.id).then(setTries).catch(() => {}); }, [o.id, o.ship]);
   const [grp, setGrp] = useState(null); // link grup kalau pemesan ini sudah jadi pesanan grup
   useEffect(() => { setGrp(null); if (o.phoneSender && !readOnly) sb.from("order_groups").select("token").eq("sender_phone", o.phoneSender).eq("ship_date", o.ymd).maybeSingle().then(({ data }) => data && setGrp(`${TRACK}/g/${data.token}`)); }, [o.id]);
   const s = status(o), info = courierInfo(P, couriers, routes, o), started = info.route?.started_at && !info.route?.finished_at, pos = started ? positions[info.c.id] : null;
@@ -55,6 +57,11 @@ function Detail({ o, ctx }) {
     {o.lat != null && <section className="panel"><h2>Posisi kurir</h2>
       <MapSVG origin={origins[o.origin]} routes={[{ color: info.c?.color || "var(--accent)", pts: [o], pos: s === "jalan" ? pos : null }]} label={false} title="Posisi kurir dan alamat tujuan" />
       <p className="note">{s === "jalan" && pos ? `Titik hitam = posisi kurir, terakhir diperbarui ${fmtTime(pos.updated_at)}.` : "Posisi kurir tampil saat pesanan dalam perjalanan."} Alamat penerima lain tidak pernah ditampilkan ke customer.</p></section>}
+    {tries.length > 0 && <section className="panel"><h2>Riwayat kirim gagal & kirim ulang</h2>
+      <div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Tanggal gagal</th><th>Kiriman</th><th>Alasan</th><th>Biaya</th><th>Kirim ulang</th></tr></thead><tbody>
+        {tries.map(t => <tr key={t.id}><td data-label="Tanggal gagal">{dmy(t.ship_date)}</td><td data-label="Kiriman">{t.courier_name ? `Kurir ${t.courier_name}` : VIA[t.via] || t.via}{t.llm_order_id && <div className="meta mono">{t.llm_order_id}</div>}</td>
+          <td data-label="Alasan">{t.fail_reason || "-"}<div className="meta">{t.address}</div></td><td data-label="Biaya" className="mono">{rp(t.cost)}</td><td data-label="Kirim ulang">{dmy(t.new_date)}</td></tr>)}</tbody></table></div>
+      <p className="note">Total biaya kirim yang gagal: <b>{rp(tries.reduce((a, t) => a + (t.cost || 0), 0))}</b> · {tries.length}× kirim ulang</p></section>}
     {hist.length > 0 && <section className="panel"><h2>Riwayat perubahan alamat</h2><HistoryList items={hist} /></section>}
     {wa.length > 0 && <section className="panel"><h2>Riwayat WhatsApp</h2><div className="wa"><WaBubbles logs={wa} /></div></section>}
   </>);

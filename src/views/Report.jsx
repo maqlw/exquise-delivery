@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { reportOrders } from "../lib/api.js";
+import { reportOrders, attemptsRange } from "../lib/api.js";
 import { LABEL, VIA, dmy, todayYmd, nearestWil } from "../lib/logic.js";
 
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -16,11 +16,12 @@ const LEVELS = [["d", "Kecamatan", w => `${w.d}, ${w.c}`], ["c", "Kota", w => w.
 const count = (list, key) => Object.entries(list.reduce((m, o) => { const k = key(o); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
 
 export default function Report({ origins }) {
-  const [range, setRange] = useState(preset("month")), [rows, setRows] = useState(null), [err, setErr] = useState(""), [lvl, setLvl] = useState("d");
+  const [range, setRange] = useState(preset("month")), [rows, setRows] = useState(null), [err, setErr] = useState(""), [lvl, setLvl] = useState("d"), [tries, setTries] = useState([]);
   useEffect(() => {
     if (!range[0] || !range[1] || range[0] > range[1]) return;
     setRows(null); setErr("");
     reportOrders(...range).then(setRows).catch(e => setErr(e.message));
+    attemptsRange(...range).then(setTries).catch(() => setTries([]));
   }, [range[0], range[1]]);
   const active = PRESETS.find(([k]) => preset(k).join() === range.join())?.[0];
   const head = (<>
@@ -46,6 +47,7 @@ export default function Report({ origins }) {
       <div className="kpi"><span>Total pesanan</span><b>{rows.length}</b></div>
       <div className="kpi ok"><span>Sampai</span><b>{by.sampai || 0}</b></div>
       <div className={`kpi ${by.gagal ? "bad" : ""}`}><span>Gagal kirim</span><b>{by.gagal || 0}</b></div>
+      <div className={`kpi ${tries.length ? "bad" : ""}`}><span>Kirim ulang · biaya</span><b>{tries.length}× · Rp {tries.reduce((a, t) => a + (t.cost || 0), 0).toLocaleString("id-ID")}</b></div>
       <div className="kpi"><span>Rata-rata kirim → sampai</span><b>{avg != null ? `${avg} mnt` : "–"}</b></div></div>
     <div className="grid" style={{ marginTop: 16 }}><div className="stack">
       <section className="panel"><h2>Daerah tujuan terbanyak</h2>

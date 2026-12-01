@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Modal, Field, Pill } from "./ui.jsx";
 import { AreaPicker } from "./AreaPicker.jsx";
-import { VIA, REL, BATCH, hhmm, normPhone, recompute, status, fmtTime, geocode, findArea, pinLabel, parseLatLng, km } from "../lib/logic.js";
+import { VIA, REL, BATCH, hhmm, normPhone, recompute, status, fmtTime, geocode, findArea, pinLabel, parseLatLng, km, todayYmd } from "../lib/logic.js";
 import PinMap from "./PinMap.jsx";
 import { lalamove } from "../lib/api.js";
 
@@ -16,6 +16,7 @@ export function OrderForm({ order, origins, defaults, onClose, onSave, history =
     batch: v.batchForced ?? v.batchReq ?? "", req: v.reqTime != null ? hhmm(v.reqTime).replace(".", ":") : "", via: v.via || "internal",
   });
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false), [gm, setGm] = useState("");
+  const [cost, setCost] = useState(resched && /^\d+(\.\d+)?$/.test(order.llm?.price ?? "") ? String(Math.round(+order.llm.price)) : ""); // biaya kirim yang gagal
   const set = k => e => setF({ ...f, [k]: e.target.value });
   const g = f.via === "pickup" || /pick ?up/i.test(f.address) ? null : f.area ? findArea(f.area) : geocode(f.address), pt = g && g.lat != null ? g : null, og = origins[f.origin];
   const setPin = (lat, lng) => setF(x => ({ ...x, area: pinLabel(lat, lng) }));
@@ -36,6 +37,7 @@ export function OrderForm({ order, origins, defaults, onClose, onSave, history =
       recipient: f.recipient.trim(), phone: pr.p, address: f.address.trim(), item: f.item.trim(), notes: f.notes.trim(), origin: f.origin,
       batchReq: f.batch ? +f.batch : null, reqTime: toMin(f.req), via: f.via, areaManual: f.area || null,
     });
+    if (resched) { if (f.ymd < todayYmd()) return setErr("Tanggal kirim baru tidak boleh sebelum hari ini."); o.reschedCost = cost === "" ? null : Math.round(+cost.replace(/\D/g, "")); }
     setBusy(true); setErr("");
     try { await onSave(o); } catch (x) { setErr(/duplicate/.test(x.message) ? "No Pengiriman sudah ada." : x.message); setBusy(false); }
   }
@@ -44,7 +46,8 @@ export function OrderForm({ order, origins, defaults, onClose, onSave, history =
       footer={<><button className="btn ghost" onClick={onClose}>Batal</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : resched ? "Jadwalkan ulang" : order ? "Simpan perubahan" : "Tambah pesanan"}</button></>}>
       {resched && <p className="note">Gagal sebelumnya: <b>{order.failReason || "-"}</b>. Pilih tanggal kirim baru, ganti alamat bila salah, lalu simpan. Pesanan kembali ke daftar kirim di tanggal itu dan link lacak customer tetap sama.</p>}
       <div className="form">
-        <Field id="f-date" label="Tanggal kirim *"><input type="date" id="f-date" value={f.ymd} onChange={set("ymd")} /></Field>
+        {resched && <Field id="f-cost" full label="Biaya kirim yang gagal (Rp)"><input id="f-cost" inputMode="numeric" value={cost} onChange={e => setCost(e.target.value.replace(/\D/g, ""))} placeholder="mis. 45000 (kosongkan bila tidak ada)" /></Field>}
+        <Field id="f-date" label={resched ? "Tanggal kirim baru *" : "Tanggal kirim *"}><input type="date" id="f-date" value={f.ymd} onChange={set("ymd")} /></Field>
         <Field id="f-gd" label="No Pengiriman"><input id="f-gd" value={f.gd} onChange={set("gd")} placeholder="Kosongkan untuk kode otomatis" readOnly={!!order} /></Field>
         <Field id="f-sender" label="Pemesan / pengirim *"><input id="f-sender" value={f.sender} onChange={set("sender")} autoComplete="off" /></Field>
         <Field id="f-psender" label="No HP pemesan"><input id="f-psender" inputMode="tel" value={f.psender} onChange={set("psender")} placeholder="08…" /></Field>

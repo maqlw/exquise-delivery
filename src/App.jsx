@@ -131,10 +131,9 @@ function Admin({ email, me }) {
     },
     // Pesanan gagal dikirim ulang di tanggal lain: lepas dari rute lama, status kembali draft, token (link lacak) tetap.
     async resched(o, existing) {
-      await api.unrouteOrder(existing.id);
+      await api.reschedule(existing.id, o.ymd, o.reschedCost); // catat percobaan gagal + biaya, lepas rute, kembali draft
       o.issues = [...o.issues.filter(([, m]) => !/Dijadwalkan ulang/.test(m)), ["warn", `Dijadwalkan ulang dari ${dmy(existing.ymd)} (gagal: ${existing.failReason || "-"})`]];
-      await api.updateOrder(existing.id, { ...api.toDb(o), status: "draft", fail_reason: null, sent_at: null, delivered_at: null, receiver_name: null, receiver_relation: null, batch_forced: null, assigned_courier: null,
-        llm_order_id: null, llm_stop_id: null, llm_status: null, llm_price: null, ext_link: null }); // order Lalamove/pihak ketiga lama tidak ikut: pesan ulang
+      await api.updateOrder(existing.id, api.toDb(o)); // alamat & data lain dari form
       setModal(null); toast(`${existing.code} dijadwalkan ulang ke ${dmy(o.ymd)}`); await reload(o.ymd);
     },
     async remove(o) { await api.deleteOrder(o.id); setModal(null); toast(`Pesanan ${o.code} dihapus`); reload(); },

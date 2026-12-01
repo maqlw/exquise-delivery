@@ -67,7 +67,9 @@ export const uploadHistory = async () => must(await sb.from("uploads").select("i
 export const uploadFile = async id => must(await sb.from("uploads").select("file_b64").eq("id", id).single()).file_b64;
 export const insertOrder = async o => must(await sb.from("orders").insert(toDb(o)).select("*").single());
 export const updateOrder = async (id, patch) => must(await sb.from("orders").update(patch).eq("id", id).select("*").single());
-export const unrouteOrder = async id => must(await sb.from("route_stops").delete().eq("order_id", id));
+export const reschedule = async (id, ymd, cost) => must(await sb.rpc("reschedule_order", { p_order: id, p_new_date: ymd, p_cost: cost }));
+export const attempts = async id => must(await sb.from("order_attempts").select("*").eq("order_id", id).order("created_at"));
+export const attemptsRange = async (from, to) => must(await sb.from("order_attempts").select("ship_date, via, cost").gte("ship_date", from).lte("ship_date", to).limit(10000));
 export const deleteOrder = async id => must(await sb.from("orders").delete().eq("id", id));
 export const addressHistory = async id => must(await sb.from("order_address_history").select("*").eq("order_id", id).order("changed_at"));
 export const waLogs = async id => must(await sb.from("wa_logs").select("*").eq("order_id", id).order("created_at"));
