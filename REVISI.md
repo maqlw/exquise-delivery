@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v054** | 01/12/2026 | Link pantau internal (tanpa login) juga bisa mencari di **semua tanggal**, sama seperti menu Lacak admin. No HP tetap disamarkan. Klik hasil dari tanggal lain otomatis pindah ke tanggal itu. |
 | **v053** | 01/12/2026 | Menu Lacak: pencarian (minimal 3 huruf) sekarang mencari di **semua tanggal**, bukan hanya tanggal yang sedang dipilih. Tanggal kirim tampil di bawah kode pesanan. Klik hasil dari tanggal lain otomatis pindah ke tanggal itu supaya rute dan posisi kurirnya ikut tampil. |
 | **v052** | 30/11/2026 | Foto bukti saat sampai kembali jadi **1 foto: foto penerima** (kamera atau galeri), wajib untuk kurir. Foto "sebelum diserahkan" dari pesanan lama tetap bisa dilihat. |
 | **v051** | 29/11/2026 | Cek pengiriman tanpa login sekarang pakai **nama pemesan + nama penerima** (dulu No HP + nama; sebagian besar pesanan tidak punya No HP pemesan). Cukup satu kata dari tiap nama. Dibatasi 10 pencarian per 15 menit per jaringan. Halaman depan `track.exquiseasia.group` langsung ke cek pengiriman. |

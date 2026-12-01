@@ -62,11 +62,11 @@ function Detail({ o, ctx }) {
 
 export default function Lacak(ctx) {
   const { orders, P, couriers, routes, ui, setUi } = ctx;
-  // Pencarian menembus semua tanggal (admin). Pantau internal tanpa login tetap per tanggal: datanya hanya 1 hari.
+  // Pencarian menembus semua tanggal. Pantau internal tanpa login memberi ctx.search sendiri (lewat token).
   const [more, setMore] = useState([]), key = ui.q.trim();
   useEffect(() => {
-    if (ctx.readOnly || key.length < 3) return setMore([]);
-    const t = setTimeout(() => searchOrders(key).then(setMore).catch(() => setMore([])), 300);
+    if (key.length < 3) return setMore([]);
+    const t = setTimeout(() => (ctx.search || searchOrders)(key).then(setMore).catch(() => setMore([])), 300);
     return () => clearTimeout(t);
   }, [key]);
   if (!orders.length) return <Empty title="Belum ada pengiriman" desc={ctx.readOnly ? "Belum ada pesanan di tanggal ini." : "Upload file Excel atau tambah pesanan manual dulu."}>{!ctx.readOnly && <a className="btn primary" href="#upload">Ke Data pengiriman</a>}</Empty>;
@@ -76,7 +76,7 @@ export default function Lacak(ctx) {
   // Pesanan di tanggal lain: pindah ke tanggalnya dulu supaya rute, kurir, dan posisinya ikut termuat.
   const open = async o => { if (!orders.some(x => x.id === o.id)) { await ctx.reload(o.ymd); ctx.toast(`Pindah ke tanggal kirim ${dmy(o.ymd)}`); } setUi({ ...ui, lacak: o.id }); };
   return (<>
-    <h1>Lacak pesanan</h1><p className="sub">Cari pesanan, lalu klik untuk melihat alurnya, posisi kurir, dan detail lainnya.{!ctx.readOnly && " Pencarian (minimal 3 huruf) mencakup semua tanggal."}</p>
+    <h1>Lacak pesanan</h1><p className="sub">Cari pesanan, lalu klik untuk melihat alurnya, posisi kurir, dan detail lainnya. Pencarian (minimal 3 huruf) mencakup semua tanggal.</p>
     <div className={`lacak ${sel ? "has-sel" : ""}`}>
       <section className="panel list"><Search value={ui.q} onChange={v => setUi({ ...ui, q: v })} placeholder="Cari kode, penerima, pemesan, atau No HP" />
         <div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Kode</th><th>Penerima</th><th>Pemesan</th><th>Status</th><th>Kiriman</th></tr></thead><tbody>

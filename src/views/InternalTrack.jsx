@@ -23,7 +23,8 @@ export default function InternalTrack({ token }) {
     const orders = d.orders.map(fromDb), origins = Object.fromEntries(d.origins.map(o => [o.id, o])), sent = {};
     for (const r of d.routes) ((sent[r.origin_id + "|" + r.batch] ||= {})[r.courier_id] = [...r.route_stops].sort((a, b) => a.seq - b.seq).map(s => s.order_id));
     return { orders, origins, couriers: d.couriers, routes: d.routes, positions: Object.fromEntries(d.positions.map(p => [p.courier_id, p])),
-      P: plan(orders, origins, d.couriers, sent, d.settings.auto_dispatch?.on === true), readOnly: true, toast, act: {} };
+      P: plan(orders, origins, d.couriers, sent, d.settings.auto_dispatch?.on === true), readOnly: true, toast, act: {},
+      date: d.date, reload: day => load(day), search: async q => { const { data, error } = await sb.rpc("internal_search", { p_token: token, p_q: q }); if (error) throw error; return data.map(fromDb); } };
   }, [d]);
   return (<div style={{ minHeight: "100%", background: "var(--bg)" }}><div className="pubhead"><Logo h={56} /></div>
     <div style={{ maxWidth: 1280, margin: "0 auto", padding: "16px 16px 48px" }}>
