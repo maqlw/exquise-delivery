@@ -171,3 +171,13 @@ test("No HP dirapikan untuk Fonnte: format campur, luar negeri, telepon kantor",
   for (const [v, p] of [["812-1852-6868", "6281218526868"], ["(081218008043)", "6281218008043"], ["+62 816-900-280", "62816900280"], [" 087777703031", "6287777703031"], ["8113833774", "628113833774"], ["+16132525225", "16132525225"]]) assert.equal(normPhone(v).p, p, v);
   assert.ok(isLandline(normPhone("02150812100").p)); assert.ok(!isLandline(normPhone("081299899697").p)); assert.ok(normPhone("12345").bad);
 });
+
+test("Kolom driver berisi jasa kirim dari Pengaturan (ANTERAJA = ANTER AJA) masuk pihak ketiga, bukan peringatan kurir", async () => {
+  const { setExtVia } = await import("./logic.js");
+  setExtVia([{ key: "anter_aja", name: "ANTER AJA" }]);
+  const row = { gd: "GD202612010001", date: "01/12/2026", sender: "S", recipient: "Budi", address: "Jl. Raya Solo No. 1, Surakarta", item: "Kue", group: "ANTERAJA" };
+  const { orders } = buildOrders([row], [{ id: "ck", short: "CK" }], [{ id: "a", name: "AZIS", origin_id: "ck", active: true }]);
+  assert.equal(orders[0].via, "anter_aja"); assert.equal(orders[0].courierForced, null);
+  assert.ok(!orders[0].issues.some(([, m]) => /bukan nama kurir/.test(m)));
+  setExtVia([]);
+});

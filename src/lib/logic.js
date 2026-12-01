@@ -229,8 +229,10 @@ export function buildOrders(rows, origins = [], couriers = []) {
     const og = t("origin").toLowerCase(), hit = og && origins.find(x => [x.id, x.short, x.name].some(n => n && (og.includes(n.toLowerCase()) || n.toLowerCase().includes(og))));
     o.origin = hit ? hit.id : (origins.find(x => x.id === "ck") || origins[0])?.id || "ck";
     const b = t("batch").match(/[123]/); o.batchReq = b ? +b[0] : null;
-    const g = t("group"), gVia = /pick ?up|lalamove|gosend|gojek|grab|borzo/i.test(g), gBatch = BATCH_LABEL.test(g);
-    const v = (t("via") || (gVia ? g : "")).toLowerCase(), ext = Object.entries(VIA).find(([k, n]) => !BUILTIN_VIA.includes(k) && v.includes(n.toLowerCase()));
+    // Jasa kirim pihak ketiga dari Pengaturan dicocokkan tanpa spasi/tanda: "ANTERAJA" = "ANTER AJA" = "Anter-Aja".
+    const cmp = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, ""), extOf = x => Object.entries(VIA).find(([k, n]) => !BUILTIN_VIA.includes(k) && cmp(n) && cmp(x).includes(cmp(n)));
+    const g = t("group"), gVia = /pick ?up|lalamove|gosend|gojek|grab|borzo/i.test(g) || !!(g && extOf(g)), gBatch = BATCH_LABEL.test(g);
+    const v = (t("via") || (gVia ? g : "")).toLowerCase(), ext = extOf(v);
     o.via = ext ? ext[0] : /lalamove/.test(v) ? "lalamove" : /gosend|gojek/.test(v) ? "gosend" : /grab/.test(v) ? "grab" : /pick/.test(v) ? "pickup" : "internal";
     o.reqTime = null; o.areaManual = null;
     let gOrg = null;

@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v056** | 01/12/2026 | Kolom driver Excel berisi nama jasa kirim pihak ketiga yang ada di Pengaturan (mis. "ANTERAJA" untuk "ANTER AJA") sekarang langsung masuk ke jasa kirim itu, tidak lagi dibilang "bukan nama kurir". Penulisan dengan/tanpa spasi atau tanda dianggap sama. 82 alamat ANTERAJA tanggal 03/12 yang terlanjur ter-upload sudah dipindah ke AnterAja. |
 | **v055** | 01/12/2026 | Perbaikan: WhatsApp otomatis untuk pesanan **Lalamove** (status diambil/sampai dari Lalamove) tidak terkirim sejak ±26/11 karena fungsi WA menolak panggilan dari server. Sekarang panggilan server dibaca langsung. WA dari kurir internal tidak terdampak. |
 | **v054** | 01/12/2026 | Link pantau internal (tanpa login) juga bisa mencari di **semua tanggal**, sama seperti menu Lacak admin. No HP tetap disamarkan. Klik hasil dari tanggal lain otomatis pindah ke tanggal itu. |
 | **v053** | 01/12/2026 | Menu Lacak: pencarian (minimal 3 huruf) sekarang mencari di **semua tanggal**, bukan hanya tanggal yang sedang dipilih. Tanggal kirim tampil di bawah kode pesanan. Klik hasil dari tanggal lain otomatis pindah ke tanggal itu supaya rute dan posisi kurirnya ikut tampil. |
