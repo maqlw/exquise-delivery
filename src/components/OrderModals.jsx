@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Modal, Field, Pill } from "./ui.jsx";
 import { AreaPicker } from "./AreaPicker.jsx";
-import { VIA, REL, BATCH, hhmm, normPhone, recompute, status, fmtTime, geocode, findArea, pinLabel, parseLatLng, km, todayYmd } from "../lib/logic.js";
+import { FAIL_REASONS, VIA, REL, BATCH, hhmm, normPhone, recompute, status, fmtTime, geocode, findArea, pinLabel, parseLatLng, km, todayYmd } from "../lib/logic.js";
 import PinMap from "./PinMap.jsx";
 import { lalamove } from "../lib/api.js";
 
@@ -79,7 +79,21 @@ export const HistoryList = ({ items }) => (
   <ul className="hist">{items.map(h => <li key={h.id}><div className="meta">{new Date(h.changed_at).toLocaleDateString("id-ID")} {fmtTime(h.changed_at)}</div><div><s>{h.old_address}</s></div><div>→ {h.new_address}</div></li>)}</ul>
 );
 
-export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched }) {
+// Alasan gagal kirim (kurir & admin). "Lainnya" wajib diberi keterangan. onSave(alasan) atau error teks.
+export function FailForm({ onSave, onCancel, busy }) {
+  const [r, setR] = useState(FAIL_REASONS[0]), [t, setT] = useState(""), [err, setErr] = useState(""), other = r === "Lainnya";
+  const save = () => other && !t.trim() ? setErr("Tulis keterangan alasannya.") : onSave(other ? `Lainnya: ${t.trim()}` : t.trim() ? `${r} · ${t.trim()}` : r);
+  return (<div className="stack" style={{ gap: 8 }}>
+    <label className="lbl" htmlFor="reason">Alasan gagal kirim</label>
+    <select id="reason" value={r} onChange={e => { setR(e.target.value); setErr(""); }}>{FAIL_REASONS.map(x => <option key={x}>{x}</option>)}</select>
+    <label className="lbl" htmlFor="reason-t">{other ? "Keterangan *" : "Keterangan (opsional)"}</label>
+    <input id="reason-t" value={t} onChange={e => { setT(e.target.value); setErr(""); }} placeholder={other ? "Tulis alasannya" : "mis. satpam menolak, kue penyok di sudut"} />
+    {err && <p className="ferr" role="alert">{err}</p>}
+    <div className="row"><button className="btn bad" disabled={busy} onClick={save}>{busy ? "Menyimpan…" : "Simpan gagal kirim"}</button>{onCancel && <button className="btn ghost" onClick={onCancel}>Batal</button>}</div>
+  </div>);
+}
+
+export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched, onGagal }) {
   const s = status(order), canKirim = !["jalan", "sampai", "pickup"].includes(s), canSampai = ["jalan", "pickup", "pihak3", "gagal"].includes(s);
   const [busy, setBusy] = useState(false);
   return (
@@ -87,6 +101,7 @@ export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched }) {
       <p className="sub">{order.recipient} · {order.item} · <Pill s={s} /></p>
       <button className="opt" disabled={!canKirim || busy} onClick={async () => { setBusy(true); await onKirim(); }}><b>1 · Kirim</b><span>{busy ? "Mengirim WhatsApp…" : "Status jadi Dalam perjalanan. WhatsApp ke pemesan (dengan link lacak) dan ke penerima."}</span></button>
       <button className="opt" disabled={!canSampai || busy} onClick={onSampai}><b>2 · Sampai</b><span>{canSampai ? "Isi nama penerima barang, status penerima, dan foto bukti. WhatsApp konfirmasi ke pemesan." : "Tekan Kirim dulu sebelum menandai sampai."}</span></button>
+      {!["sampai", "gagal", "pickup"].includes(s) && onGagal && <button className="opt" disabled={busy} onClick={onGagal}><b>3 · Gagal kirim</b><span>Ditolak, salah alamat, kue rusak, dsb. (juga untuk Lalamove / pihak ketiga). WhatsApp ke pemesan, lalu bisa dijadwalkan ulang.</span></button>}
       {s === "gagal" && onResched && <button className="opt" disabled={busy} onClick={onResched}><b>3 · Jadwalkan ulang</b><span>Ditolak / salah alamat / kue rusak: pilih tanggal kirim baru dan ganti alamat bila perlu. Link lacak customer tetap sama.</span></button>}
     </Modal>
   );

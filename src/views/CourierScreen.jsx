@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import MapSVG from "../components/MapSVG.jsx";
 import { Pill, StopInfo, Logo, GlassSeg } from "../components/ui.jsx";
-import { SampaiForm } from "../components/OrderModals.jsx";
+import { SampaiForm, FailForm } from "../components/OrderModals.jsx";
 import { sb, fromDb, uploadProof, notify } from "../lib/api.js";
-import { BATCH, FAIL_REASONS, LABEL, hhmm, dmy, todayYmd, fmtTime } from "../lib/logic.js";
+import { BATCH, LABEL, hhmm, dmy, todayYmd, fmtTime } from "../lib/logic.js";
 import { useToast } from "../components/ui.jsx";
 
 const PING_MS = 30000;
@@ -102,8 +102,7 @@ export default function CourierScreen() {
           <div className="row"><a className="btn ghost" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(next.address)}`} target="_blank" rel="noopener">Buka di Google Maps</a>
             {next.phone ? <a className="btn ghost" href={`tel:+${next.phone}`}>Telepon penerima</a> : <span className="pill">Penerima tanpa No HP</span>}
             {next.phoneSender && <a className="btn ghost" href={`tel:+${next.phoneSender}`}>Telepon pengirim</a>}</div>
-          {fail === next.id ? <div className="panel"><label className="lbl" htmlFor="reason">Alasan gagal kirim</label><select id="reason" defaultValue={FAIL_REASONS[0]}>{FAIL_REASONS.map(x => <option key={x}>{x}</option>)}</select>
-              <div className="row"><button className="btn bad" disabled={busy} onClick={() => run(() => mark(next, "gagal", { reason: document.getElementById("reason").value }), "Ditandai gagal kirim").then(() => setFail(null))}>Simpan gagal kirim</button><button className="btn ghost" onClick={() => setFail(null)}>Batal</button></div></div>
+          {fail === next.id ? <div className="panel"><FailForm busy={busy} onSave={reason => run(() => mark(next, "gagal", { reason }), "Ditandai gagal kirim").then(() => setFail(null))} onCancel={() => setFail(null)} /></div>
             : next.ship === "siap" ? <>
               <div className="row"><button className="btn primary big" style={{ flex: 1 }} disabled={busy} onClick={() => kirim(next)}>{busy ? "Mengirim…" : "Kirim · kabari pemesan & penerima"}</button><button className="btn ghost" onClick={() => setFail(next.id)}>Gagal kirim</button></div>
               <p className="note">Tekan saat berangkat ke alamat ini. Pemesan & penerima dapat WhatsApp berisi link lacak. Tombol Sudah sampai muncul setelah ini.</p>

@@ -16,7 +16,7 @@ export function setExtVia(list = []) {
 export const viaName = k => VIA[k] || String(k || "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 export const viaKey = name => String(name || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "x$1").slice(0, 30);
 export const REL = ["Penerima langsung", "Keluarga / saudara", "Rekan kerja", "Satpam / resepsionis", "Tetangga", "Lainnya"];
-export const FAIL_REASONS = ["Penerima tidak ada", "Alamat tidak ditemukan", "Ditolak penerima", "Akses gedung ditutup", "Lainnya"];
+export const FAIL_REASONS = ["Penerima tidak ada", "Alamat tidak ditemukan", "Salah alamat / alamat tidak lengkap", "Ditolak penerima", "Kue rusak", "Akses gedung ditutup", "Lainnya"];
 export const LABEL = { err: "Error", pickup: "Pick up", pihak3: "Via pihak ketiga", cek: "Perlu dicek", draft: "Menunggu rute", siap: "Siap dikirim", jalan: "Dalam perjalanan", sampai: "Sampai", gagal: "Gagal kirim" };
 export const AREAS = [
   ["Gading Serpong", /gading serpong/, -6.2405, 106.6300], ["Alam Sutera", /alam sutera/, -6.2240, 106.6520],

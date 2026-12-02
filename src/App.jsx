@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./lib/api.js";
 import { plan, status, todayYmd, dmy } from "./lib/logic.js";
-import { useToast, Logo } from "./components/ui.jsx";
+import { useToast, Logo, Modal } from "./components/ui.jsx";
 import { WilList } from "./components/AreaPicker.jsx";
 import HomeRequests from "./components/HomeRequests.jsx";
 import { WaAlert } from "./components/WhatsApp.jsx";
-import { OrderForm, UpdateChoice, SampaiForm, ConfirmDelete, WaResult } from "./components/OrderModals.jsx";
+import { OrderForm, UpdateChoice, SampaiForm, FailForm, ConfirmDelete, WaResult } from "./components/OrderModals.jsx";
 import Login from "./views/Login.jsx";
 import Dashboard from "./views/Dashboard.jsx";
 import Upload from "./views/Upload.jsx";
@@ -129,6 +129,12 @@ function Admin({ email, me }) {
       const res = await api.notify(o.id, "sampai"), logs = (await api.waLogs(o.id)).filter(l => l.kind === "sampai" && l.created_at >= at);
       setModal({ kind: "wa", title: `Sampai · ${o.code}`, result: res, logs }); reload();
     },
+    async gagal(o, reason) { // admin: mis. order Lalamove/pihak ketiga yang gagal
+      const at = new Date().toISOString();
+      await api.updateOrder(o.id, { status: "gagal", fail_reason: reason, delivered_at: null });
+      const res = await api.notify(o.id, "gagal"), logs = (await api.waLogs(o.id)).filter(l => l.kind === "gagal" && l.created_at >= at);
+      setModal({ kind: "wa", title: `Gagal kirim · ${o.code}`, result: res, logs }); reload();
+    },
     // Pesanan gagal dikirim ulang di tanggal lain: lepas dari rute lama, status kembali draft, token (link lacak) tetap.
     async resched(o, existing) {
       await api.reschedule(existing.id, o.ymd, o.reschedCost); // catat percobaan gagal + biaya, lepas rute, kembali draft
@@ -161,7 +167,8 @@ function Admin({ email, me }) {
     </div>
       {modal?.kind === "form" && <OrderForm order={modal.order} history={modal.history} origins={master.origins} defaults={{ ymd: date, origin: ui.origin, via: "internal" }} onClose={close} onSave={o => act.saveForm(o, modal.order)} />}
       {modal?.kind === "update" && <UpdateChoice order={modal.order} onClose={close} onKirim={() => act.kirim(modal.order)} onSampai={() => setModal({ kind: "sampai", order: modal.order })}
-        onResched={() => setModal({ kind: "resched", order: modal.order })} />}
+        onResched={() => setModal({ kind: "resched", order: modal.order })} onGagal={() => setModal({ kind: "gagal", order: modal.order })} />}
+      {modal?.kind === "gagal" && <Modal title={`Gagal kirim · ${modal.order.code}`} onClose={close}><p className="sub">{modal.order.recipient} · {modal.order.address}</p><FailForm onSave={r => act.gagal(modal.order, r)} onCancel={close} /></Modal>}
       {modal?.kind === "resched" && <OrderForm resched order={{ ...modal.order, ymd: modal.order.ymd < todayYmd() ? todayYmd() : modal.order.ymd }} origins={master.origins} onClose={close} onSave={o => act.resched(o, modal.order)} />}
       {modal?.kind === "sampai" && <SampaiForm order={modal.order} onClose={close} onSave={v => act.sampai(modal.order, v)} />}
       {modal?.kind === "hapus" && <ConfirmDelete order={modal.order} onClose={close} onDelete={() => act.remove(modal.order)} />}
