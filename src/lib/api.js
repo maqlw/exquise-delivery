@@ -39,10 +39,13 @@ export const reportOrders = async (from, to) => must(await sb.from("orders").sel
 // Cari pesanan di SEMUA tanggal (menu Lacak). Tanda kutip membuat koma/kurung di kata kunci aman untuk filter or().
 export async function searchOrders(q) {
   const s = q.replace(/["\\%]/g, " ").trim(), d = s.replace(/\D/g, "").replace(/^0/, ""); // 0812… dicari sebagai 812… (tersimpan 62812…)
-  const f = ["code", "recipient", "sender", "recipient_phone"].map(c => `${c}.ilike."%${s}%"`);
+  const f = ["code", "recipient", "sender", "recipient_phone", "address"].map(c => `${c}.ilike."%${s}%"`);
   if (d.length >= 4) f.push(`recipient_phone.ilike."%${d}%"`);
   return must(await sb.from("orders").select("*").or(f.join(",")).order("ship_date", { ascending: false }).limit(100)).map(fromDb);
 }
+// Kiriman pihak ketiga yang belum selesai di semua tanggal (s.d. hari ini) dan tidak terhubung ke Lalamove: diselesaikan manual oleh admin.
+export const openOrders = async today => must(await sb.from("orders").select("*").not("via", "in", "(internal,pickup)").is("llm_order_id", null)
+  .in("status", ["draft", "siap", "jalan"]).lte("ship_date", today).order("ship_date").limit(1000)).map(fromDb);
 export async function loadDay(ymd) {
   const orders = must(await sb.from("orders").select("*").eq("ship_date", ymd).order("created_at", { ascending: false })).map(fromDb);
   const routes = must(await sb.from("routes").select("id, origin_id, batch, courier_id, started_at, finished_at, stops_done_at, return_status, return_requested_at, return_note, returned_at, route_stops(order_id, seq, eta_min)").eq("ship_date", ymd));

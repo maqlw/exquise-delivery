@@ -111,6 +111,7 @@ function Admin({ email, me }) {
     edit: o => api.addressHistory(o.id).then(h => setModal({ kind: "form", order: o, history: h })),
     add: () => setModal({ kind: "form" }),
     update: o => setModal({ kind: "update", order: o }),
+    selesai: o => setModal({ kind: "sampai", order: o }), // admin langsung menandai sampai (pihak ketiga tanpa link)
     hapus: o => setModal({ kind: "hapus", order: o }),
     async saveForm(o, existing) {
       if (existing) await api.updateOrder(existing.id, api.toDb(o)); else await api.insertOrder(o);

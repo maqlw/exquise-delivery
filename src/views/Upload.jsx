@@ -2,15 +2,25 @@ import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import { Pill, Phone, Search, Modal } from "../components/ui.jsx";
 import { AreaPicker } from "../components/AreaPicker.jsx";
-import { VIA, status, batchOf, routable, hhmm, dmy, readSheets, buildOrders, recompute } from "../lib/logic.js";
-import { saveUpload, updateOrder, toDb, uploadHistory, uploadFile } from "../lib/api.js";
+import { VIA, status, batchOf, routable, hhmm, dmy, todayYmd, readSheets, buildOrders, recompute } from "../lib/logic.js";
+import { saveUpload, updateOrder, toDb, uploadHistory, uploadFile, searchOrders, openOrders } from "../lib/api.js";
 
 const FILTERS = [["all", "Semua"], ["draft", "Belum dikirim"], ["jalan", "Dikirim"], ["sampai", "Sampai"], ["cek", "Perlu dicek"], ["pihak3", "Pihak ketiga"], ["pickup", "Pick up"]];
 const isLocked = o => ["jalan", "sampai", "gagal", "siap"].includes(o.ship);
+// Pihak ketiga yang tidak terhubung ke Lalamove: statusnya tidak pernah berubah sendiri, admin yang menyelesaikan.
+const manualDone = o => o.via !== "internal" && o.via !== "pickup" && !o.llm && !["sampai", "gagal"].includes(o.ship);
 const inFilter = (o, f) => { const s = status(o); return f === "all" || (f === "draft" ? ["draft", "siap"].includes(s) : s === f); };
 
 export default function Upload({ orders, origins, couriers, date, dates, setDate, ui, setUi, reload, toast, act, locked }) {
   const [sel, setSel] = useState(() => new Set()), [bulk, setBulk] = useState({ via: "", origin: "", batch: "" }), [q, setQ] = useState(""), [busy, setBusy] = useState(false), [hist, setHist] = useState(0), [over, setOver] = useState(false), [errors, setErrors] = useState(null);
+  // Cari menembus semua tanggal + daftar pihak ketiga yang belum selesai (semua tanggal). Dimuat ulang tiap data berubah.
+  const [more, setMore] = useState([]), [open, setOpen] = useState([]), key = q.trim();
+  useEffect(() => { openOrders(todayYmd()).then(setOpen).catch(() => {}); }, [orders]);
+  useEffect(() => {
+    if (key.length < 3) return setMore([]);
+    const t = setTimeout(() => searchOrders(key).then(setMore).catch(() => setMore([])), 300);
+    return () => clearTimeout(t);
+  }, [key, orders]);
   async function readFile(f) {
     if (!f) return;
     setBusy(true); setErrors(null);
@@ -52,6 +62,15 @@ export default function Upload({ orders, origins, couriers, date, dates, setDate
     } catch (e) { toast(`Gagal setelah ${n} pesanan: ${e.message}`); }
     await reload(); setBusy(false);
   }
+  // Banyak kiriman pihak ketiga sekaligus ditandai sampai. Tanpa WhatsApp: bisa ratusan pesan untuk kiriman yang sudah lewat berhari-hari.
+  async function markDone() {
+    const list = open.filter(o => sel.has(o.id));
+    if (!list.length || !confirm(`Tandai ${list.length} kiriman sudah sampai?\nWhatsApp TIDAK dikirim. Untuk mengisi nama penerima / foto atau mengirim WhatsApp, pakai tombol Sampai di barisnya.`)) return;
+    setBusy(true); let n = 0; const at = new Date().toISOString();
+    try { for (let i = 0; i < list.length; i += 10) await Promise.all(list.slice(i, i + 10).map(async o => { await updateOrder(o.id, { status: "sampai", delivered_at: at, fail_reason: null }); n++; })); toast(`${n} kiriman ditandai sampai`); }
+    catch (e) { toast(`Gagal setelah ${n} kiriman: ${e.message}`); }
+    setSel(new Set()); await reload(); setBusy(false);
+  }
   const fileInput = <input type="file" id="file" accept=".xlsx,.xls" hidden onChange={e => { readFile(e.target.files[0]); e.target.value = ""; }} />;
   const head = (
     <div className="row between"><div><h1>Data pengiriman</h1>
@@ -73,28 +92,34 @@ export default function Upload({ orders, origins, couriers, date, dates, setDate
 
   const c = {}; orders.forEach(o => { const s = status(o); c[s] = (c[s] || 0) + 1; });
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), hay = o => [o.code, o.gd, o.sender, o.recipient, o.phone, o.phoneSender, o.address, o.item, o.area].join(" ").toLowerCase();
-  const vis = orders.filter(o => inFilter(o, ui.filter) && words.every(w => hay(o).includes(w))), ready = orders.filter(routable).length;
+  const mine = new Set(orders.map(o => o.id)), match = o => words.every(w => hay(o).includes(w)), isOpen = ui.filter === "open", fixed = o => isLocked(o) || !mine.has(o.id); // tanggal lain: ubah lewat Edit
+  const pick = o => isOpen || !fixed(o); // mode "Belum selesai": semua baris bisa dicentang untuk ditandai sampai
+  const vis = isOpen ? open.filter(match) : [...orders.filter(o => inFilter(o, ui.filter) && match(o)), ...more.filter(o => !mine.has(o.id) && inFilter(o, ui.filter))];
+  const ready = orders.filter(routable).length;
   return (<>
     {head}{report}<UploadHistory key={hist} toast={toast} />
     <div className="kpis" style={{ marginTop: 16 }}>
       <div className="kpi ok"><span>Siap dirute</span><b>{ready}</b></div><div className="kpi warn"><span>Perlu dicek</span><b>{c.cek || 0}</b></div>
       <div className="kpi"><span>Dikirim / sampai</span><b>{c.jalan || 0} / {c.sampai || 0}</b></div><div className="kpi"><span>Tanpa No HP</span><b>{orders.filter(o => !o.phone && o.via !== "pickup").length}</b></div></div>
     {(c.cek || 0) > 0 && <div className="banner warn" style={{ marginTop: 12 }}>{c.cek} alamat belum ketemu di peta. Ketik nama kelurahan atau kode pos di kolom Alamat. Tempat langganan (mis. "BRI KCK") bisa disimpan di Pengaturan → Alamat dikenal supaya otomatis terbaca. <button className="btn ghost sm" disabled={busy} onClick={recheck}>Cek ulang alamat</button></div>}
-    <div style={{ marginTop: 16 }}><Search value={q} onChange={setQ} placeholder="Cari nama, kode, No HP, atau alamat…" count={vis.length} /></div>
+    <div style={{ marginTop: 16 }}><Search value={q} onChange={setQ} placeholder="Cari nama, kode, No HP, atau alamat (semua tanggal, min. 3 huruf)…" count={vis.length} /></div>
     <div className="seg" role="group" aria-label="Saring" style={{ marginTop: 12 }}>
-      {FILTERS.map(([k, t]) => <button key={k} aria-pressed={ui.filter === k} onClick={() => setUi({ ...ui, filter: k })}>{t} <small>{orders.filter(o => inFilter(o, k)).length}</small></button>)}</div>
+      {FILTERS.map(([k, t]) => <button key={k} aria-pressed={ui.filter === k} onClick={() => { setSel(new Set()); setUi({ ...ui, filter: k }); }}>{t} <small>{orders.filter(o => inFilter(o, k)).length}</small></button>)}
+      <button aria-pressed={ui.filter === "open"} title="Pihak ketiga tanpa link Lalamove yang belum sampai, dari semua tanggal" onClick={() => { setSel(new Set()); setUi({ ...ui, filter: "open" }); }}>Belum selesai · semua tanggal <small>{open.length}</small></button></div>
+    {ui.filter === "open" && <p className="note" style={{ marginTop: 8 }}>Kiriman pihak ketiga (AnterAja, NCS, dll.) yang tidak terhubung ke Lalamove dan belum sampai, dari semua tanggal sampai hari ini. Klik <b>Sampai</b> di barisnya (bisa isi nama penerima & foto, WhatsApp terkirim), atau centang beberapa lalu <b>Tandai sampai</b> sekaligus (tanpa WhatsApp).</p>}
     {sel.size > 0 && <div className="bulkbar" role="region" aria-label="Ubah pesanan terpilih">
       <b>{sel.size} dipilih</b>
+      {isOpen ? <button className="btn ok" disabled={busy} onClick={markDone}>{busy ? "Menyimpan…" : "Tandai sampai"}</button> : <>
       <select aria-label="Kirim lewat" value={bulk.via} onChange={e => setBulk({ ...bulk, via: e.target.value })}><option value="">Kiriman: tidak diubah</option>{Object.entries(VIA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       <select aria-label="Lokasi asal" value={bulk.origin} onChange={e => setBulk({ ...bulk, origin: e.target.value })}><option value="">Asal: tidak diubah</option>{Object.values(origins).map(x => <option key={x.id} value={x.id}>{x.short}</option>)}</select>
       <select aria-label="Batch" value={bulk.batch} onChange={e => setBulk({ ...bulk, batch: e.target.value })}><option value="">Batch: tidak diubah</option><option value="auto">Batch otomatis</option>{[1, 2, 3].map(b => <option key={b} value={b}>Batch {b}</option>)}</select>
-      <button className="btn primary" disabled={busy} onClick={applyBulk}>{busy ? "Menyimpan…" : "Terapkan"}</button>
+      <button className="btn primary" disabled={busy} onClick={applyBulk}>{busy ? "Menyimpan…" : "Terapkan"}</button></>}
       <button className="btn ghost" onClick={() => setSel(new Set())}>Batal pilih</button></div>}
-    <div className="tablewrap" style={{ marginTop: 12 }}><table className="rtable"><thead><tr><th><input type="checkbox" aria-label="Pilih semua yang tampil" checked={vis.some(o => !isLocked(o)) && vis.filter(o => !isLocked(o)).every(o => sel.has(o.id))}
-        onChange={e => { const n = new Set(sel); vis.filter(o => !isLocked(o)).forEach(o => e.target.checked ? n.add(o.id) : n.delete(o.id)); setSel(n); }} /></th><th>Status</th><th>Kode</th><th>Pengirim</th><th>Penerima</th><th>Alamat</th><th>Batch</th><th>Asal</th><th>Kiriman</th><th>Penerima barang</th><th>Status penerima</th><th>Catatan sistem</th><th>Aksi</th></tr></thead>
-      <tbody>{vis.length ? vis.map(o => { const s = status(o), locked = ["jalan", "sampai", "gagal", "siap"].includes(o.ship), b = o.via === "internal" ? (batchOf(o) || o._b) : null;
+    <div className="tablewrap" style={{ marginTop: 12 }}><table className="rtable"><thead><tr><th><input type="checkbox" aria-label="Pilih semua yang tampil" checked={vis.some(pick) && vis.filter(pick).every(o => sel.has(o.id))}
+        onChange={e => { const n = new Set(sel); vis.filter(pick).forEach(o => e.target.checked ? n.add(o.id) : n.delete(o.id)); setSel(n); }} /></th><th>Status</th><th>Kode</th><th>Pengirim</th><th>Penerima</th><th>Alamat</th><th>Batch</th><th>Asal</th><th>Kiriman</th><th>Penerima barang</th><th>Status penerima</th><th>Catatan sistem</th><th>Aksi</th></tr></thead>
+      <tbody>{vis.length ? vis.map(o => { const s = status(o), locked = fixed(o), b = o.via === "internal" ? (batchOf(o) || o._b) : null;
         return (<tr key={o.id} className={sel.has(o.id) ? "picked" : ""}>
-          <td data-label="Pilih"><input type="checkbox" aria-label={`Pilih ${o.code}`} disabled={locked} checked={sel.has(o.id)} onChange={() => { const n = new Set(sel); n.has(o.id) ? n.delete(o.id) : n.add(o.id); setSel(n); }} /></td>
+          <td data-label="Pilih"><input type="checkbox" aria-label={`Pilih ${o.code}`} disabled={!pick(o)} checked={sel.has(o.id)} onChange={() => { const n = new Set(sel); n.has(o.id) ? n.delete(o.id) : n.add(o.id); setSel(n); }} /></td>
           <td data-label="Status"><Pill s={s} /></td>
           <td data-label="Kode"><div className="mono">{o.code}</div><div className="meta">{dmy(o.ymd)}</div></td>
           <td data-label="Pengirim"><div className="addr">{o.sender || "–"}</div><Phone p={o.phoneSender} /></td>
@@ -107,8 +132,8 @@ export default function Upload({ orders, origins, couriers, date, dates, setDate
           <td data-label="Penerima barang">{o.receivedBy ? <div className="addr">{o.receivedBy}</div> : <div className="meta">–</div>}</td>
           <td data-label="Status penerima">{o.receivedRel ? <><Pill s="ok">{o.receivedRel}</Pill>{o.proof && <a href={o.proof} target="_blank" rel="noopener">{o.archived ? " Arsip ↗" : <img className="thumb" src={o.proof} alt={`Foto bukti ${o.code}`} />}</a>}</> : <div className="meta">–</div>}</td>
           <td data-label="Catatan sistem" className="full wide"><ul className="iss">{o.issues.length ? o.issues.map(([l, m], i) => <li key={i} className={l}>{m}</li>) : <li>OK</li>}</ul></td>
-          <td data-label="Aksi" className="full"><div className="acts"><button className="btn primary sm" onClick={() => act.update(o)}>Update</button><button className="btn ghost sm" onClick={() => act.edit(o)}>Edit</button><button className="btn ghost sm danger" onClick={() => act.hapus(o)}>Hapus</button></div></td>
-        </tr>); }) : <tr><td colSpan="13" className="meta">{q ? `Tidak ada pesanan yang cocok dengan "${q}".` : "Tidak ada pesanan untuk filter ini."}</td></tr>}</tbody></table></div>
+          <td data-label="Aksi" className="full"><div className="acts">{manualDone(o) && <button className="btn ok sm" onClick={() => act.selesai(o)}>Sampai</button>}<button className="btn primary sm" onClick={() => act.update(o)}>Update</button><button className="btn ghost sm" onClick={() => act.edit(o)}>Edit</button><button className="btn ghost sm danger" onClick={() => act.hapus(o)}>Hapus</button></div></td>
+        </tr>); }) : <tr><td colSpan="13" className="meta">{q ? `Tidak ada pesanan yang cocok dengan "${q}".` : ui.filter === "open" ? "Tidak ada kiriman pihak ketiga yang belum selesai." : "Tidak ada pesanan untuk filter ini."}</td></tr>}</tbody></table></div>
   </>);
 }
 
