@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
   const claim = async (col: string) => !!(await admin.from("order_groups").update({ [col]: new Date().toISOString() }).eq("id", group.id).is(col, null).select("id")).data?.length;
   const gfill = (k: string) => { const gv: Record<string, string> = { ...vars, jumlah: String(sib.length), sampai: String(sib.filter(x => x.status === "sampai").length), gagal: String(sib.filter(x => x.status === "gagal").length), link: `${SITE}/g/${group.token}` };
     return tpl(k).replace(/\{(\w+)\}/g, (m, v) => gv[v] ?? m); };
-  const msgs: { role: string; phone: string | null; text: string; col?: string }[] = [];
+  const msgs: { role: string; phone: string | null; text: string; col?: string; at?: string }[] = [];
   if (kind === "kirim") {
     if (!group) msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill("kirim_pemesan") });
     else if (await claim("started_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_mulai"), col: "started_sent_at" });
@@ -69,6 +69,9 @@ Deno.serve(async (req) => {
   // Token dari Pengaturan (app_secrets) kalau ada, kalau tidak dari secret server.
   const { data: sec } = await admin.from("app_secrets").select("value").eq("key", "fonnte_token").maybeSingle();
   const token = sec?.value || Deno.env.get("FONNTE_TOKEN");
+  // Jeda antar WhatsApp (Pengaturan, default 30 dtk): pesan beruntun dijadwalkan lewat parameter schedule Fonnte, bukan dikirim sekaligus.
+  const { data: gp } = await admin.from("settings").select("value").eq("key", "wa_gap").maybeSingle();
+  const gap = Math.max(0, Math.min(600, Number(gp?.value?.sec ?? 30)));
   const results = [];
   for (const m of msgs) {
     if (!m.phone) { results.push({ role: m.role, sent: false, reason: "tanpa No HP" }); continue; }
@@ -81,6 +84,11 @@ Deno.serve(async (req) => {
         form.append("target", m.phone);
         form.append("message", m.text);
         form.append("countryCode", "62");
+        if (gap > 0) {
+          const { data: slot } = await admin.rpc("wa_take_slot", { p_gap: gap });
+          const at = slot ? new Date(slot).getTime() : 0;
+          if (at > Date.now() + 3000) { form.append("schedule", String(Math.floor(at / 1000))); m.at = new Date(at).toISOString(); }
+        }
         const r = await fetch("https://api.fonnte.com/send", { method: "POST", headers: { Authorization: token }, body: form });
         response = (await r.text()).slice(0, 500);
         ok = r.ok && /"status"\s*:\s*true/.test(response);
@@ -88,7 +96,7 @@ Deno.serve(async (req) => {
     }
     if (!ok && m.col) await admin.from("order_groups").update({ [m.col]: null }).eq("id", group.id); // gagal kirim: boleh dicoba lagi
     await admin.from("wa_logs").insert({ order_id: o.id, to_phone: m.phone, kind, role: m.role, message: m.text, ok, response });
-    results.push({ role: m.role, sent: ok, reason: ok ? null : response });
+    results.push({ role: m.role, sent: ok, at: m.at ?? null, reason: ok ? null : response });
   }
   return json({ results });
 });

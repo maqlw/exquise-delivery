@@ -159,10 +159,11 @@ export const WaBubbles = ({ logs }) => logs.map(l => l.ok
   : <div className="bubble skip" key={l.id}><div className="to">Ke {l.role} · {l.to_phone} · {fmtTime(l.created_at)}</div>Gagal terkirim: {l.response || "tidak diketahui"}</div>);
 
 export function WaResult({ title, result, logs, onClose }) {
-  const skipped = (result?.results || []).filter(r => r.reason === "tanpa No HP");
+  const skipped = (result?.results || []).filter(r => r.reason === "tanpa No HP"), queued = (result?.results || []).filter(r => r.sent && r.at);
   return (
     <Modal title={title} onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Selesai</button>}>
       {result?.error && <div className="banner bad">WhatsApp gagal diproses: {result.error}</div>}
+      {queued.length > 0 && <div className="banner ok">Antre supaya nomor WhatsApp aman: {queued.map(r => `ke ${r.role} terkirim ± ${new Date(r.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`).join(", ")}.</div>}
       <div className="wa"><WaBubbles logs={logs} />
         {skipped.map(r => <div className="bubble skip" key={r.role}><div className="to">Ke {r.role}</div>Tidak dikirim: {r.role} tidak punya No HP. Bagikan link lacak manual.</div>)}
         {!logs.length && !skipped.length && !result?.error && <p className="note">Tidak ada pesan yang dikirim.</p>}</div>

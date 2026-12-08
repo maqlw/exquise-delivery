@@ -30,6 +30,7 @@ export default function Settings({ origins, settings, orders, reload, toast, wa,
       <Templates value={settings.wa_templates || {}} reload={reload} toast={toast} />
       <Tuning value={settings.tuning || TUNE} reload={reload} toast={toast} />
       <GroupMin value={settings.group_wa?.min ?? 3} reload={reload} toast={toast} />
+      <WaGap value={settings.wa_gap?.sec ?? 30} reload={reload} toast={toast} />
       <Toggle title="Pembagian otomatis" value={settings.auto_dispatch?.on === true} save={on => saveSetting("auto_dispatch", { on })} reload={reload} toast={toast}
         note={on => on ? "ON: sistem membagi alamat ke kurir & menyusun urutan antar sendiri (per arah dan jarak). Nama driver di Excel tetap dipakai kalau ada." : "OFF: kurir & urutan alamat mengikuti Excel yang di-upload. Alamat tanpa nama driver masuk kotak \"Belum ada kurir\" di Dispatch, tidak dibagi otomatis."} />
       <Toggle title="Cek GPS saat kurir kembali ke outlet" value={settings.return_gps?.check !== false} save={on => saveSetting("return_gps", { check: on })} reload={reload} toast={toast}
@@ -143,6 +144,18 @@ function Gateway({ wa, setWa, reloadWa, min, reload, toast }) {
     <div className="row"><Field id="wa-min" label="Peringatkan kalau kuota di bawah (pesan)"><input id="wa-min" type="number" min="0" value={lim} onChange={e => setLim(e.target.value)} /></Field>
       <button className="btn primary" style={{ alignSelf: "flex-end" }} disabled={busy === "lim"} onClick={saveLim}>Simpan</button></div>
     <p className="note">Peringatan juga muncul kalau WhatsApp terputus atau paket kedaluwarsa dalam 3 hari.</p></section>);
+}
+
+function WaGap({ value, reload, toast }) {
+  const [v, setV] = useState(value);
+  async function save() {
+    if (!(+v >= 0 && +v <= 600)) return toast("Isi angka 0 sampai 600 detik");
+    try { await saveSetting("wa_gap", { sec: +v }); toast("Jeda WhatsApp disimpan"); reload(); } catch (e) { toast("Gagal: " + e.message); }
+  }
+  return (<section className="panel"><h2>Jeda antar WhatsApp</h2>
+    <p className="note">WhatsApp tidak dikirim sekaligus. Pesan pertama langsung terkirim, pesan berikutnya antre dengan jarak sebanyak ini (ditambah acak sampai 50%) supaya nomor tidak diblokir. Contoh 30 detik: 100 pesan selesai ± 1 jam. Isi 0 untuk mematikan jeda (tidak disarankan).</p>
+    <div className="row"><Field id="wa-gap" label="Jeda (detik)"><input id="wa-gap" type="number" min="0" max="600" value={v} onChange={e => setV(e.target.value)} /></Field>
+      <button className="btn primary" style={{ alignSelf: "flex-end" }} onClick={save}>Simpan</button></div></section>);
 }
 
 function GroupMin({ value, reload, toast }) {
