@@ -3,6 +3,7 @@ import MapSVG from "../components/MapSVG.jsx";
 import PinMap from "../components/PinMap.jsx";
 import { Pill, Empty, StopInfo, Search } from "../components/ui.jsx";
 import { BATCH, VIA, status, hhmm, fmtKm, dmy, returnLabel } from "../lib/logic.js";
+import VanButton from "../components/VanButton.jsx";
 import { updateOrder, sendRoutes, sendExtra, lalamove, reassignOrders } from "../lib/api.js";
 
 export default function Dispatch({ orders, origins, couriers, settings, P, date, ui, setUi, reload, toast, routes, positions, act, locked }) {
@@ -47,13 +48,6 @@ export default function Dispatch({ orders, origins, couriers, settings, P, date,
   const PER = 10, fin = o => ["sampai", "gagal"].includes(o.ship) ? 1 : 0, extHit = ext.filter(o => (!vfOn || o.via === vfOn) && hit(o)).sort((x, y) => fin(x) - fin(y));
   const pages = Math.ceil(extHit.length / PER), p = Math.min(pg, Math.max(0, pages - 1));
   const skip = n => !n || confirm(`${n} alamat belum ada kurir dan tidak ikut dikirim. Kirim yang sudah ada kurirnya?`);
-  async function send() {
-    if (!skip(B.un.length)) return;
-    setBusy(true);
-    try { await sendRoutes(date, oid, b, B.routes); await reload(); toast(`Rute Batch ${b} dikirim ke ${rs.filter(r => r.seq.length).length} kurir`); }
-    catch (e) { toast("Gagal mengirim rute: " + e.message); }
-    setBusy(false);
-  }
   async function sendAdd() {
     if (!skip(B.extra.un.length)) return;
     setBusy(true);
@@ -121,7 +115,9 @@ export default function Dispatch({ orders, origins, couriers, settings, P, date,
         {cards(B.extra.routes, false, B.extra.un)}
         <button className="btn primary big" disabled={busy || !list.length || locked || !nAdd} onClick={sendAdd}>{busy ? "Mengirim…" : nAdd ? `Kirim ${nAdd} alamat tambahan ke kurir` : "Pilih kurirnya dulu di kotak Belum ada kurir"}</button></section>}
       <div className="row">{B.sent ? <><div className="banner ok" style={{ flex: 1 }}>Rute Batch {b} sudah dikirim ke kurir. Status berubah dari aksi kurir. Kalau kurir berhalangan, pindahkan alamat yang belum selesai lewat pilihan <b>Pindahkan</b> di kartunya.</div><a className="btn ghost" href="#lacak">Pantau di Lacak →</a></>
-        : <button className="btn primary big" onClick={send} disabled={!nSend || busy || !list.length || locked}>{busy ? "Mengirim…" : `Kirim rute Batch ${b} ke kurir ${org.short}`}</button>}</div>
+        : <VanButton style={{ "--dp-w": "440px" }} label={`Kirim rute Batch ${b} ke kurir ${org.short}`} doneLabel="Rute terkirim ke kurir" disabled={!nSend || busy || !list.length || locked}
+            onOrder={() => skip(B.un.length) ? sendRoutes(date, oid, b, B.routes).catch(e => { toast("Gagal mengirim rute: " + e.message); throw e; }) : false}
+            onDone={() => { toast(`Rute Batch ${b} dikirim ke ${rs.filter(r => r.seq.length).length} kurir`); reload(); }} />}</div>
       <section className="panel"><h2>Pihak ketiga · {ext.length}{ext.length > 0 && <span className="meta"> · {ext.filter(o => !fin(o)).length} belum selesai</span>}</h2><p className="note">Lalamove: pesan langsung dari sini supaya status, foto bukti & WhatsApp otomatis. Centang 2 pesanan Lalamove atau lebih dari outlet yang sama untuk <b>1 driver banyak alamat</b>. GoSend/Grab: pesan di aplikasinya lalu tempel link tracking.</p>
         {ext.length > 0 && <div className="seg" role="group" aria-label="Saring penyedia" style={{ margin: "10px 0", flexWrap: "wrap" }}>
           {["", ...vias].map(k => <button type="button" key={k || "all"} aria-pressed={vfOn === k} onClick={() => { setVf(k); setPg(0); }}>{k ? VIA[k] || k : "Semua"} <small>{k ? ext.filter(o => o.via === k).length : ext.length}</small></button>)}</div>}

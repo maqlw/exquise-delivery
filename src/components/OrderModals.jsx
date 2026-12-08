@@ -1,3 +1,4 @@
+import VanButton from "./VanButton.jsx";
 import { useState } from "react";
 import { Modal, Field, Pill } from "./ui.jsx";
 import { AreaPicker } from "./AreaPicker.jsx";
@@ -26,24 +27,26 @@ export function OrderForm({ order, origins, defaults, onClose, onSave, history =
     if (!c) return setErr("Link/koordinat tidak terbaca. Tempel link Google Maps (share location) atau format -6.26, 106.81.");
     setErr(""); setPin(c.lat, c.lng); setGm("");
   }
-  async function save() {
+  // stay = tombol animasi (Tambah manual): jendela ditutup pemanggil setelah animasi; kembalikan false kalau isian belum lengkap.
+  function save(stay) {
     const e = [], ps = normPhone(f.psender), pr = normPhone(f.phone);
     [["ymd", "tanggal kirim"], ["sender", "pemesan"], ["recipient", "nama penerima"], ["address", "alamat"], ["item", "item"]].forEach(([k, t]) => { if (!f[k].trim()) e.push(t + " wajib diisi"); });
     if (ps.bad) e.push("No HP pemesan tidak valid"); if (pr.bad) e.push("No HP penerima tidak valid");
-    if (e.length) return setErr("Periksa: " + e.join(", ") + ".");
+    if (e.length) { setErr("Periksa: " + e.join(", ") + "."); return false; }
     const o = recompute({
       ...(order || { issues: [["info", "Ditambahkan manual"]], merged: 1, code: f.gd.trim() || `MAN-${f.ymd.slice(8, 10)}${f.ymd.slice(5, 7)}-${Date.now().toString(36).slice(-5).toUpperCase()}` }),
       ymd: f.ymd, gd: order ? order.gd : f.gd.trim(), sender: f.sender.trim(), phoneSender: ps.p,
       recipient: f.recipient.trim(), phone: pr.p, address: f.address.trim(), item: f.item.trim(), notes: f.notes.trim(), origin: f.origin,
       batchReq: f.batch ? +f.batch : null, reqTime: toMin(f.req), via: f.via, areaManual: f.area || null,
     });
-    if (resched) { if (f.ymd < todayYmd()) return setErr("Tanggal kirim baru tidak boleh sebelum hari ini."); o.reschedCost = cost === "" ? null : Math.round(+cost.replace(/\D/g, "")); }
+    if (resched) { if (f.ymd < todayYmd()) { setErr("Tanggal kirim baru tidak boleh sebelum hari ini."); return false; } o.reschedCost = cost === "" ? null : Math.round(+cost.replace(/\D/g, "")); }
     setBusy(true); setErr("");
-    try { await onSave(o); } catch (x) { setErr(/duplicate/.test(x.message) ? "No Pengiriman sudah ada." : x.message); setBusy(false); }
+    return onSave(o, stay).catch(x => { setErr(/duplicate/.test(x.message) ? "No Pengiriman sudah ada." : x.message); setBusy(false); if (stay) throw x; });
   }
   return (
     <Modal title={resched ? `Jadwalkan ulang ${order.code}` : order ? `Edit pesanan ${order.code}` : "Tambah pesanan manual"} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Batal</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : resched ? "Jadwalkan ulang" : order ? "Simpan perubahan" : "Tambah pesanan"}</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Batal</button>{order ? <button className="btn primary" onClick={() => save()} disabled={busy}>{busy ? "Menyimpan…" : resched ? "Jadwalkan ulang" : "Simpan perubahan"}</button>
+        : <VanButton style={{ "--dp-w": "250px" }} label="Tambah pesanan" doneLabel="Pesanan ditambahkan" onOrder={() => save(true)} onDone={onClose} />}</>}>
       {resched && <p className="note">Gagal sebelumnya: <b>{order.failReason || "-"}</b>. Pilih tanggal kirim baru, ganti alamat bila salah, lalu simpan. Pesanan kembali ke daftar kirim di tanggal itu dan link lacak customer tetap sama.</p>}
       <div className="form">
         {resched && <Field id="f-cost" full label="Biaya kirim yang gagal (Rp)"><input id="f-cost" inputMode="numeric" value={cost} onChange={e => setCost(e.target.value.replace(/\D/g, ""))} placeholder="mis. 45000 (kosongkan bila tidak ada)" /></Field>}

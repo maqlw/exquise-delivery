@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import { Pill, Phone, Search, Modal } from "../components/ui.jsx";
 import { AreaPicker } from "../components/AreaPicker.jsx";
+import VanButton from "../components/VanButton.jsx";
 import { VIA, status, batchOf, routable, hhmm, dmy, todayYmd, readSheets, buildOrders, recompute } from "../lib/logic.js";
 import { saveUpload, updateOrder, toDb, uploadHistory, uploadFile, searchOrders, openOrders } from "../lib/api.js";
 
@@ -12,7 +13,7 @@ const manualDone = o => o.via !== "internal" && o.via !== "pickup" && !o.llm && 
 const inFilter = (o, f) => { const s = status(o); return f === "all" || (f === "draft" ? ["draft", "siap"].includes(s) : s === f); };
 
 export default function Upload({ orders, origins, couriers, date, dates, setDate, ui, setUi, reload, toast, act, locked }) {
-  const [sel, setSel] = useState(() => new Set()), [bulk, setBulk] = useState({ via: "", origin: "", batch: "" }), [q, setQ] = useState(""), [busy, setBusy] = useState(false), [hist, setHist] = useState(0), [over, setOver] = useState(false), [errors, setErrors] = useState(null);
+  const [sel, setSel] = useState(() => new Set()), [bulk, setBulk] = useState({ via: "", origin: "", batch: "" }), [q, setQ] = useState(""), [busy, setBusy] = useState(false), [hist, setHist] = useState(0), [over, setOver] = useState(false), [errors, setErrors] = useState(null), [pending, setPending] = useState(null);
   // Cari menembus semua tanggal + daftar pihak ketiga yang belum selesai (semua tanggal). Dimuat ulang tiap data berubah.
   const [more, setMore] = useState([]), [open, setOpen] = useState([]), key = q.trim();
   useEffect(() => { openOrders(todayYmd()).then(setOpen).catch(() => {}); }, [orders]);
@@ -27,17 +28,17 @@ export default function Upload({ orders, origins, couriers, date, dates, setDate
     try {
       const buf = await f.arrayBuffer(), wb = XLSX.read(buf, { type: "array", cellDates: true }), best = readSheets(XLSX, wb);
       if (!best?.rows.length) throw new Error("Tidak menemukan tabel pengiriman. Pastikan ada kolom No Pengiriman dan Alamat.");
-      // Jaga-jaga: kalau sheet Matrix (kolom NAMA + kolom driver) tidak ketemu, jangan diam-diam pakai sheet lain.
-      if (!best.matrix && !confirm(`Sheet yang terbaca: "${best.name}" — BUKAN format Matrix, jadi nama driver dan batch dari Excel TIDAK terbaca (sheet di file: ${wb.SheetNames.join(", ")}).\n\n${wb.SheetNames.length === 1 ? "File ini kemungkinan file export ESB yang BELUM ada Sheet1 Matrix-nya. Pilih file Matrix yang sudah diisi nama driver." : "Cek judul kolom di Sheet1: NO PENGIRIMAN, NAMA, ALAMAT, WORDING, lalu kolom driver tepat di sebelah WORDING."}\n\nTetap simpan tanpa driver?`)) { setBusy(false); return toast("Upload dibatalkan. Pilih file Matrix yang benar (ada Sheet1 berisi nama driver) lalu upload lagi."); }
       const r = buildOrders(best.rows, Object.values(origins), couriers);
-      const drivers = r.orders.filter(o => o.courierForced).length;
-      await saveUpload(f.name, best.name, best.rows.length, r.orders, { matrix: !!best.matrix, drivers, sheets: wb.SheetNames, file_b64: buf.byteLength <= 5e6 ? b64(buf) : null }); // shortcut: file > 5 MB tidak disimpan di riwayat, pindah ke Storage kalau file sebesar itu jadi biasa
-      setErrors({ file: f.name, sheet: best.name, saved: r.orders.length, list: r.errors, matrix: best.matrix, drivers }); setHist(h => h + 1);
-      toast(`${r.orders.length} pesanan disimpan dari ${f.name}`);
-      await reload(r.ref || date);
+      setPending({ f, buf, best, r, sheets: wb.SheetNames, drivers: r.orders.filter(o => o.courierForced).length }); // disimpan setelah dikonfirmasi
     } catch (e) { toast(e.message); }
     setBusy(false);
   }
+  const savePending = () => { const { f, buf, best, r, sheets, drivers } = pending;
+    return saveUpload(f.name, best.name, best.rows.length, r.orders, { matrix: !!best.matrix, drivers, sheets, file_b64: buf.byteLength <= 5e6 ? b64(buf) : null }) // shortcut: file > 5 MB tidak disimpan di riwayat, pindah ke Storage kalau file sebesar itu jadi biasa
+      .catch(e => { toast("Gagal menyimpan: " + e.message); throw e; }); };
+  function donePending() { const { f, best, r, drivers } = pending;
+    setErrors({ file: f.name, sheet: best.name, saved: r.orders.length, list: r.errors, matrix: best.matrix, drivers }); setHist(h => h + 1);
+    toast(`${r.orders.length} pesanan disimpan dari ${f.name}`); setPending(null); reload(r.ref || date); }
   async function recheck() {
     setBusy(true); let n = 0;
     try { for (const o of orders.filter(o => status(o) === "cek")) { const x = recompute({ ...o }); if (x.lat != null) { await updateOrder(o.id, toDb(x)); n++; } } }
@@ -78,11 +79,21 @@ export default function Upload({ orders, origins, couriers, date, dates, setDate
       <div className="row"><button className="btn ok" disabled={locked} title={locked ? "Langganan nonaktif" : undefined} onClick={act.add}>+ Tambah manual</button>
         {locked ? <span className="btn ghost" aria-disabled="true" style={{ opacity: .5 }}>Upload Excel</span> : <label className="btn ghost" htmlFor="file">{busy ? <><span className="spin" /> Membaca…</> : "Upload Excel"}</label>}{fileInput}
         <a className="btn primary" href="#dispatch">Susun rute ({orders.filter(routable).length}) →</a></div></div>);
-  const report = errors && (
+  // Konfirmasi sebelum disimpan: file, sheet yang terbaca, jumlah pesanan & driver. Salah file ketahuan sebelum masuk sistem.
+  const confirmUp = pending && (() => { const { f, best, r, sheets, drivers } = pending, n = r.orders.length;
+    return (<Modal title="Konfirmasi upload" onClose={() => setPending(null)}
+      footer={<><button className="btn ghost" onClick={() => setPending(null)}>Batal</button><VanButton style={{ "--dp-w": "260px" }} label={`Simpan ${n} pesanan`} doneLabel={`${n} pesanan tersimpan`} disabled={!n} onOrder={savePending} onDone={donePending} /></>}>
+      <dl className="info"><dt>File</dt><dd>{f.name}</dd><dt>Sheet terbaca</dt><dd>{best.name} <span className="meta">(di file: {sheets.join(", ")})</span></dd>
+        <dt>Tanggal kirim</dt><dd>{r.ref ? dmy(r.ref) : "–"}</dd><dt>Pesanan</dt><dd><b>{n}</b>{r.errors.length > 0 && <span className="meta"> · {r.errors.length} baris bermasalah tidak ikut disimpan</span>}</dd>
+        <dt>Dapat driver dari Excel</dt><dd>{best.matrix ? `${drivers} dari ${n}` : "–"}</dd></dl>
+      {!best.matrix && <div className="banner bad">Sheet "{best.name}" BUKAN format Matrix, jadi nama driver dan batch dari Excel TIDAK terbaca. {sheets.length === 1 ? "File ini kemungkinan file export ESB yang belum ada Sheet1 Matrix-nya. Pilih file Matrix yang sudah diisi nama driver." : "Cek judul kolom di Sheet1: NO PENGIRIMAN, NAMA, ALAMAT, WORDING, lalu kolom driver tepat di sebelah WORDING."} Kalau tetap disimpan, pesanan masuk tanpa driver.</div>}
+      {r.errors.length > 0 && <p className="note">Baris bermasalah: {r.errors.slice(0, 5).map(e => `baris ${e.row} ${e.code} (${e.reason})`).join("; ")}{r.errors.length > 5 ? "; …" : ""}.</p>}
+    </Modal>); })();
+  const report = <>{confirmUp}{errors && (
     <div className={`banner ${errors.list.length ? "bad" : "ok"}`} style={{ marginTop: 12 }}>
       {errors.file} (sheet "{errors.sheet}"): {errors.saved} pesanan disimpan{errors.matrix ? `, ${errors.drivers} langsung dapat driver dari Excel` : " · TANPA driver (bukan format Matrix)"}.
       {errors.list.length > 0 && <> {errors.list.length} baris tidak disimpan: {errors.list.slice(0, 5).map(e => `baris ${e.row} ${e.code} (${e.reason})`).join("; ")}{errors.list.length > 5 ? "; …" : ""}.</>}
-    </div>);
+    </div>)}</>;
   if (!orders.length) return (<>{head}{report}<UploadHistory key={hist} toast={toast} />
     <label className={`drop ${over ? "over" : ""}`} htmlFor="file" style={{ marginTop: 16, cursor: "pointer" }}
       onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); readFile(e.dataTransfer.files[0]); }}>

@@ -113,9 +113,9 @@ function Admin({ email, me }) {
     update: o => setModal({ kind: "update", order: o }),
     selesai: o => setModal({ kind: "sampai", order: o }), // admin langsung menandai sampai (pihak ketiga tanpa link)
     hapus: o => setModal({ kind: "hapus", order: o }),
-    async saveForm(o, existing) {
+    async saveForm(o, existing, stay) { // stay: jendela ditutup sendiri oleh tombol animasi setelah selesai
       if (existing) await api.updateOrder(existing.id, api.toDb(o)); else await api.insertOrder(o);
-      setModal(null); toast(existing ? `Perubahan ${existing.code} disimpan` : `Pesanan ${o.code || "baru"} ditambahkan`);
+      if (!stay) setModal(null); toast(existing ? `Perubahan ${existing.code} disimpan` : `Pesanan ${o.code || "baru"} ditambahkan`);
       await reload(existing ? date : o.ymd);
     },
     async kirim(o) {
@@ -166,7 +166,7 @@ function Admin({ email, me }) {
       </aside>
       <div className="viewport"><main><ServiceBanner svc={svc} /><WaAlert wa={wa} settings={master.settings} /><HomeRequests {...ctx} /><div key={view} className={`page-in ${dir}`}><View {...ctx} /></div></main></div>
     </div>
-      {modal?.kind === "form" && <OrderForm order={modal.order} history={modal.history} origins={master.origins} defaults={{ ymd: date, origin: ui.origin, via: "internal" }} onClose={close} onSave={o => act.saveForm(o, modal.order)} />}
+      {modal?.kind === "form" && <OrderForm order={modal.order} history={modal.history} origins={master.origins} defaults={{ ymd: date, origin: ui.origin, via: "internal" }} onClose={close} onSave={(o, stay) => act.saveForm(o, modal.order, stay)} />}
       {modal?.kind === "update" && <UpdateChoice order={modal.order} onClose={close} onKirim={() => act.kirim(modal.order)} onSampai={() => setModal({ kind: "sampai", order: modal.order })}
         onResched={() => setModal({ kind: "resched", order: modal.order })} onGagal={() => setModal({ kind: "gagal", order: modal.order })} />}
       {modal?.kind === "gagal" && <Modal title={`Gagal kirim · ${modal.order.code}`} onClose={close}><p className="sub">{modal.order.recipient} · {modal.order.address}</p><FailForm onSave={r => act.gagal(modal.order, r)} onCancel={close} /></Modal>}
