@@ -67,8 +67,19 @@ Deno.serve(async (req) => {
   }
 
   // Token dari Pengaturan (app_secrets) kalau ada, kalau tidak dari secret server.
-  const { data: sec } = await admin.from("app_secrets").select("value").eq("key", "fonnte_token").maybeSingle();
-  const token = sec?.value || Deno.env.get("FONNTE_TOKEN");
+  const { data: secs } = await admin.from("app_secrets").select("key, value").in("key", ["fonnte_token", "fonnte_token_2"]);
+  const sv = (k: string) => secs?.find((s: any) => s.key === k)?.value;
+  let token = sv("fonnte_token") || Deno.env.get("FONNTE_TOKEN");
+  // Nomor cadangan: kalau nomor utama terputus/diblokir dan cadangan tersambung, tukar posisi (cadangan jadi utama) lalu kirim dari sana.
+  const spare = sv("fonnte_token_2");
+  if (token && spare && msgs.some(m => m.phone)) {
+    const dev = (t: string) => fetch("https://api.fonnte.com/device", { method: "POST", headers: { Authorization: t } }).then(r => r.json()).then(d => d.device_status === "connect", () => null);
+    if (await dev(token) === false && await dev(spare) === true) { // null = Fonnte tidak bisa dicek: jangan menukar
+      const at = new Date().toISOString();
+      await admin.from("app_secrets").upsert([{ key: "fonnte_token", value: spare, updated_at: at }, { key: "fonnte_token_2", value: token, updated_at: at }]);
+      token = spare;
+    }
+  }
   // Jeda antar WhatsApp (Pengaturan, default 30 dtk): pesan beruntun dijadwalkan lewat parameter schedule Fonnte, bukan dikirim sekaligus.
   const { data: gp } = await admin.from("settings").select("value").eq("key", "wa_gap").maybeSingle();
   const gap = Math.max(0, Math.min(600, Number(gp?.value?.sec ?? 30)));

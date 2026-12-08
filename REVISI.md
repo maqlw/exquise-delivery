@@ -13,6 +13,8 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v063** | 08/12/2026 | **Nomor WhatsApp cadangan.** Di Pengaturan → WhatsApp Gateway bisa diisi token perangkat kedua. Kalau nomor utama terputus/diblokir dan cadangannya tersambung, sistem otomatis pindah ke cadangan (nomor lama jadi cadangan). |
+| **v062** | 08/12/2026 | Tombol konfirmasi beranimasi mobil box (diadaptasi dari Depot, Code and Chill) di: konfirmasi upload Excel (sekarang ada jendela ringkasan dulu sebelum disimpan: file, sheet, tanggal, jumlah pesanan & driver), Tambah manual, dan Kirim rute ke kurir. |
 | **v061** | 08/12/2026 | **WhatsApp tidak dikirim sekaligus.** Pesan pertama langsung, pesan berikutnya antre dengan jeda (default 30 detik + acak sampai 50%) lewat jadwal Fonnte, supaya nomor tidak diblokir. Jeda bisa diatur di Pengaturan → Jeda antar WhatsApp. Jendela hasil WhatsApp menampilkan perkiraan jam terkirim. |
 | **v060** | 07/12/2026 | Data pengiriman: pencarian (min. 3 huruf) mencari di **semua tanggal**, termasuk alamat. Saringan baru **"Belum selesai · semua tanggal"**: kiriman pihak ketiga (AnterAja, NCS, Borzo, dll.) yang tidak terhubung ke Lalamove dan belum sampai. Admin bisa klik **Sampai** per baris (isi penerima/foto, WhatsApp terkirim) atau centang banyak lalu **Tandai sampai** sekaligus (tanpa WhatsApp). |
 | **v059** | 02/12/2026 | Alasan gagal kirim ditambah: **Kue rusak** dan **Salah alamat / alamat tidak lengkap**. Bisa diberi keterangan; "Lainnya" wajib diisi keterangannya. Admin sekarang punya tombol **Gagal kirim** di menu Update (mis. untuk Lalamove / pihak ketiga yang gagal): WhatsApp ke pemesan, lalu bisa dijadwalkan ulang. |

@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 // WhatsApp Gateway (staf): status perangkat, ganti token (dites dulu), QR / kode untuk menyambung ulang.
+// Nomor cadangan (slot 2, kunci fonnte_token_2): dipakai otomatis oleh fungsi notify kalau nomor utama terputus/diblokir.
 // Token disimpan di tabel app_secrets (tidak bisa dibaca dari browser); kalau kosong pakai secret FONNTE_TOKEN (penyedia: Fonnte).
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -27,13 +28,22 @@ Deno.serve(async (req) => {
   if (!isStaff) return json({ error: "Hanya staf" }, 403);
   const { data: { user } } = await asUser.auth.getUser();
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { action, token: newToken, type, whatsapp } = await req.json().catch(() => ({}));
+  const { action, token: newToken, type, whatsapp, slot } = await req.json().catch(() => ({}));
   const { data: sec } = await db.from("app_secrets").select("value").eq("key", "fonnte_token").maybeSingle();
   const token = sec?.value || Deno.env.get("FONNTE_TOKEN") || "", source = sec?.value ? "pengaturan" : "server";
   if ((action === "save" || action === "qr") && !(await asUser.rpc("is_owner")).data) return json({ error: "Hanya pemilik yang bisa mengganti token atau menyambung ulang WhatsApp" }, 403);
   try {
     if (action === "save") {
       const t = String(newToken ?? "").trim();
+      if (slot === 2) { // nomor cadangan: kosong = hapus
+        if (!t) { await db.from("app_secrets").delete().eq("key", "fonnte_token_2"); return json({ backup: null }); }
+        if (t === token) return json({ error: "Token cadangan sama dengan token utama. Pakai perangkat/nomor lain." }, 400);
+        if (t.length < 10 || /\s/.test(t)) return json({ error: "Token tidak valid" }, 400);
+        const d2 = await fonnte("device", t);
+        if (!(d2.status === true || d2.status === "true")) return json({ error: `Token cadangan ditolak: ${d2.reason || "tidak dikenal"}.` }, 400);
+        await db.from("app_secrets").upsert({ key: "fonnte_token_2", value: t, updated_at: new Date().toISOString(), updated_by: user?.id });
+        return json({ backup: profile(d2, t, "cadangan") });
+      }
       if (t.length < 10 || /\s/.test(t)) return json({ error: "Token tidak valid" }, 400);
       const d = await fonnte("device", t);
       if (!(d.status === true || d.status === "true")) return json({ error: `Token ditolak: ${d.reason || "tidak dikenal"}. Token lama tetap dipakai.` }, 400);
@@ -41,7 +51,11 @@ Deno.serve(async (req) => {
       return json(profile(d, t, "pengaturan"));
     }
     if (!token) return json({ ok: false, reason: "Token WhatsApp Gateway belum diatur", source: "kosong" });
-    if (action === "status") return json(profile(await fonnte("device", token), token, source));
+    if (action === "status") {
+      const { data: s2 } = await db.from("app_secrets").select("value").eq("key", "fonnte_token_2").maybeSingle();
+      const [d1, d2] = await Promise.all([fonnte("device", token), s2?.value ? fonnte("device", s2.value) : null]);
+      return json({ ...profile(d1, token, source), backup: d2 ? profile(d2, s2!.value, "cadangan") : null });
+    }
     if (action === "qr") { // type: "qr" (gambar) atau "code" (kode sambung, perlu nomor WhatsApp)
       const fields: Record<string, string> = { type: type === "code" ? "code" : "qr" };
       if (type === "code") { const w = String(whatsapp ?? "").replace(/\D/g, "").replace(/^0/, "62"); if (w.length < 10) return json({ error: "Isi nomor WhatsApp yang mau disambungkan" }, 400); fields.whatsapp = w; }
