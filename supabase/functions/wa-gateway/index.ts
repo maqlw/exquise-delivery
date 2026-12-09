@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 // WhatsApp Gateway (staf): status perangkat, ganti token (dites dulu), QR / kode untuk menyambung ulang.
-// Nomor cadangan (slot 2, kunci fonnte_token_2): dipakai otomatis oleh fungsi notify kalau nomor utama terputus/diblokir.
+// Banyak nomor: fonnte_token = nomor aktif, fonnte_spares = daftar token berikutnya (JSON array, urutan antrean).
+// Fungsi notify memindah ke nomor berikutnya kalau nomor aktif terputus, atau bergiliran tiap X hari (Pengaturan).
 // Token disimpan di tabel app_secrets (tidak bisa dibaca dari browser); kalau kosong pakai secret FONNTE_TOKEN (penyedia: Fonnte).
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -28,21 +29,26 @@ Deno.serve(async (req) => {
   if (!isStaff) return json({ error: "Hanya staf" }, 403);
   const { data: { user } } = await asUser.auth.getUser();
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { action, token: newToken, type, whatsapp, slot } = await req.json().catch(() => ({}));
+  const { action, token: newToken, type, whatsapp, slot, index } = await req.json().catch(() => ({}));
   const { data: sec } = await db.from("app_secrets").select("value").eq("key", "fonnte_token").maybeSingle();
   const token = sec?.value || Deno.env.get("FONNTE_TOKEN") || "", source = sec?.value ? "pengaturan" : "server";
-  if ((action === "save" || action === "qr" || action === "swap") && !(await asUser.rpc("is_owner")).data) return json({ error: "Hanya pemilik yang bisa mengganti token atau menyambung ulang WhatsApp" }, 403);
+  const { data: sp } = await db.from("app_secrets").select("value").eq("key", "fonnte_spares").maybeSingle();
+  let spares: string[] = []; try { spares = JSON.parse(sp?.value || "[]").filter((x: unknown) => typeof x === "string" && x); } catch { /* kosong */ }
+  const saveSpares = (list: string[]) => list.length ? db.from("app_secrets").upsert({ key: "fonnte_spares", value: JSON.stringify(list), updated_at: new Date().toISOString(), updated_by: user?.id })
+    : db.from("app_secrets").delete().eq("key", "fonnte_spares");
+  const spareProfiles = (list: string[]) => Promise.all(list.map(async (t, i) => ({ index: i, ...profile(await fonnte("device", t), t, "cadangan") })));
+  if ((action === "save" || action === "qr" || action === "swap" || action === "remove") && !(await asUser.rpc("is_owner")).data) return json({ error: "Hanya pemilik yang bisa mengganti token atau menyambung ulang WhatsApp" }, 403);
   try {
     if (action === "save") {
       const t = String(newToken ?? "").trim();
-      if (slot === 2) { // nomor cadangan: kosong = hapus
-        if (!t) { await db.from("app_secrets").delete().eq("key", "fonnte_token_2"); return json({ backup: null }); }
-        if (t === token) return json({ error: "Token cadangan sama dengan token utama. Pakai perangkat/nomor lain." }, 400);
+      if (slot === "spare") { // tambah nomor ke antrean
+        if (t === token || spares.includes(t)) return json({ error: "Token ini sudah terdaftar." }, 400);
+        if (spares.length >= 30) return json({ error: "Maksimal 30 nomor cadangan." }, 400);
         if (t.length < 10 || /\s/.test(t)) return json({ error: "Token tidak valid" }, 400);
         const d2 = await fonnte("device", t);
-        if (!(d2.status === true || d2.status === "true")) return json({ error: `Token cadangan ditolak: ${d2.reason || "tidak dikenal"}.` }, 400);
-        await db.from("app_secrets").upsert({ key: "fonnte_token_2", value: t, updated_at: new Date().toISOString(), updated_by: user?.id });
-        return json({ backup: profile(d2, t, "cadangan") });
+        if (!(d2.status === true || d2.status === "true")) return json({ error: `Token ditolak: ${d2.reason || "tidak dikenal"}.` }, 400);
+        const list = [...spares, t]; await saveSpares(list);
+        return json({ backups: await spareProfiles(list) });
       }
       if (t.length < 10 || /\s/.test(t)) return json({ error: "Token tidak valid" }, 400);
       const d = await fonnte("device", t);
@@ -50,19 +56,22 @@ Deno.serve(async (req) => {
       await db.from("app_secrets").upsert({ key: "fonnte_token", value: t, updated_at: new Date().toISOString(), updated_by: user?.id });
       return json(profile(d, t, "pengaturan"));
     }
-    if (action === "swap") { // tukar manual: cadangan jadi utama, utama jadi cadangan
-      const { data: s2 } = await db.from("app_secrets").select("value").eq("key", "fonnte_token_2").maybeSingle();
-      if (!s2?.value || !token) return json({ error: "Belum ada nomor cadangan untuk ditukar" }, 400);
-      const at = new Date().toISOString();
-      await db.from("app_secrets").upsert([{ key: "fonnte_token", value: s2.value, updated_at: at, updated_by: user?.id }, { key: "fonnte_token_2", value: token, updated_at: at, updated_by: user?.id }]);
-      const [d1, d2] = await Promise.all([fonnte("device", s2.value), fonnte("device", token)]);
-      return json({ ...profile(d1, s2.value, "pengaturan"), backup: profile(d2, token, "cadangan") });
+    if (action === "remove") { // hapus satu nomor dari antrean
+      const list = spares.filter((_, i) => i !== Number(index)); await saveSpares(list);
+      return json({ backups: await spareProfiles(list) });
+    }
+    if (action === "swap") { // pakai nomor ke-index sekarang; urutan antrean tetap berputar (yang dilewati pindah ke belakang)
+      const i = Number(index ?? 0);
+      if (!token || !spares[i]) return json({ error: "Nomor itu tidak ada di antrean" }, 400);
+      const pool = [token, ...spares], k = i + 1, next = [...pool.slice(k), ...pool.slice(0, k)];
+      await db.from("app_secrets").upsert({ key: "fonnte_token", value: next[0], updated_at: new Date().toISOString(), updated_by: user?.id });
+      await saveSpares(next.slice(1));
+      return json({ ...profile(await fonnte("device", next[0]), next[0], "pengaturan"), backups: await spareProfiles(next.slice(1)) });
     }
     if (!token) return json({ ok: false, reason: "Token WhatsApp Gateway belum diatur", source: "kosong" });
     if (action === "status") {
-      const { data: s2 } = await db.from("app_secrets").select("value").eq("key", "fonnte_token_2").maybeSingle();
-      const [d1, d2] = await Promise.all([fonnte("device", token), s2?.value ? fonnte("device", s2.value) : null]);
-      return json({ ...profile(d1, token, source), backup: d2 ? profile(d2, s2!.value, "cadangan") : null });
+      const [d1, backups] = await Promise.all([fonnte("device", token), spareProfiles(spares)]);
+      return json({ ...profile(d1, token, source), backups });
     }
     if (action === "qr") { // type: "qr" (gambar) atau "code" (kode sambung, perlu nomor WhatsApp)
       const fields: Record<string, string> = { type: type === "code" ? "code" : "qr" };

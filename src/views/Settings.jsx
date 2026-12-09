@@ -24,7 +24,7 @@ export default function Settings({ origins, settings, orders, reload, toast, wa,
     <div className="stack" style={{ marginTop: 16 }}>
       <Accounts me={me} toast={toast} />
       <InternalLink toast={toast} />
-      {me.role === "pemilik" ? <Gateway wa={wa} setWa={setWa} reloadWa={reloadWa} min={settings.wa_alert?.min_quota ?? 100} auto={settings.wa_auto_switch?.on !== false} reload={reload} toast={toast} />
+      {me.role === "pemilik" ? <Gateway wa={wa} setWa={setWa} reloadWa={reloadWa} min={settings.wa_alert?.min_quota ?? 100} auto={settings.wa_auto_switch?.on !== false} rotate={settings.wa_rotate?.days || 0} reload={reload} toast={toast} />
         : <section className="panel"><h2>WhatsApp Gateway</h2><p className="note">Ganti token & sambung ulang WhatsApp hanya bisa oleh Pemilik. Status kuota tetap terlihat di Dashboard.</p></section>}
       <Origins key={Object.keys(origins).join()} origins={origins} reload={reload} toast={toast} />
       <Templates value={settings.wa_templates || {}} reload={reload} toast={toast} />
@@ -112,16 +112,19 @@ function Tuning({ value, reload, toast }) {
     <button className="btn primary" onClick={save}>Simpan</button></section>);
 }
 
-function Gateway({ wa, setWa, reloadWa, min, auto, reload, toast }) {
+function Gateway({ wa, setWa, reloadWa, min, auto, rotate, reload, toast }) {
   const [tok, setTok] = useState(""), [busy, setBusy] = useState(""), [mode, setMode] = useState("qr"), [num, setNum] = useState(""), [res, setRes] = useState(null), [lim, setLim] = useState(min);
   const run = async (k, fn) => { setBusy(k); try { await fn(); } catch (e) { toast(e.message); } setBusy(""); };
-  const [tok2, setTok2] = useState("");
-  const save2 = t => run("save2", async () => { const r = await fonnteApi("save", { token: t, slot: 2 }); setWa({ ...wa, backup: r.backup }); setTok2(""); toast(r.backup ? `Nomor cadangan tersimpan: ${r.backup.device || "perangkat WhatsApp"}.` : "Nomor cadangan dihapus"); });
-  const swap = () => confirm(`Pakai nomor ${wa?.backup?.device || "cadangan"} sebagai nomor utama?\nNomor ${wa?.device || "sekarang"} jadi cadangan. WA berikutnya dikirim dari nomor baru.`) && run("swap", async () => {
-    const r = await fonnteApi("swap"); setWa(r); toast(`Sekarang WhatsApp dikirim dari ${r.device || "nomor cadangan"}`); });
+  const [tok2, setTok2] = useState(""), list = wa?.backups || [];
+  const addSpare = () => run("add", async () => { const r = await fonnteApi("save", { token: tok2, slot: "spare" }); setWa({ ...wa, backups: r.backups }); setTok2(""); const n = r.backups[r.backups.length - 1]; toast(`Nomor ${n?.device || "baru"} masuk antrean.`); });
+  const removeSpare = b => confirm(`Hapus nomor ${b.device || ""} dari antrean?`) && run("rm" + b.index, async () => { const r = await fonnteApi("remove", { index: b.index }); setWa({ ...wa, backups: r.backups }); toast("Nomor dihapus dari antrean"); });
+  const useNow = b => confirm(`Pakai nomor ${b.device || "ini"} sekarang?\nNomor ${wa?.device || "aktif"} pindah ke belakang antrean. WA berikutnya dikirim dari nomor ini.`) && run("use" + b.index, async () => {
+    const r = await fonnteApi("swap", { index: b.index }); setWa(r); toast(`Sekarang WhatsApp dikirim dari ${r.device || "nomor ini"}`); });
+  const [rot, setRot] = useState(rotate);
+  const saveRot = v => run("rot", async () => { await saveSetting("wa_rotate", { days: +v, at: null }); setRot(+v); toast(+v ? `Nomor bergantian tiap ${v} hari` : "Gantian terjadwal dimatikan"); reload(); });
   const [au, setAu] = useState(auto);
   const flipAuto = () => run("auto", async () => { await saveSetting("wa_auto_switch", { on: !au }); setAu(!au); toast(`Pindah otomatis: ${!au ? "ON" : "OFF"}`); reload(); });
-  const save = () => run("save", async () => { const r = await fonnteApi("save", { token: tok }); setWa({ ...r, backup: wa?.backup }); setTok(""); toast(`Token baru tersimpan. Terhubung ke ${r.device || "perangkat WhatsApp"}.`); });
+  const save = () => run("save", async () => { const r = await fonnteApi("save", { token: tok }); setWa({ ...r, backups: wa?.backups }); setTok(""); toast(`Token baru tersimpan. Terhubung ke ${r.device || "perangkat WhatsApp"}.`); });
   const connect = () => run("qr", async () => { setRes(null); const r = await fonnteApi("qr", { type: mode, whatsapp: num }); setRes(r); if (!r.ok && !r.image && !r.code) toast(r.reason || "Tidak ada QR/kode. Mungkin perangkat sudah terhubung."); });
   const saveLim = () => run("lim", async () => { if (!(+lim >= 0)) throw new Error("Isi angka"); await saveSetting("wa_alert", { min_quota: +lim }); toast("Batas peringatan kuota disimpan"); reload(); });
   return (<section className="panel"><h2>WhatsApp Gateway</h2>
@@ -136,15 +139,22 @@ function Gateway({ wa, setWa, reloadWa, min, auto, reload, toast }) {
     <div className="row"><input type="password" autoComplete="off" value={tok} onChange={e => setTok(e.target.value)} placeholder="Tempel token baru" aria-label="Token WhatsApp Gateway baru" style={{ flex: 1, minWidth: 200 }} />
       <button className="btn primary" disabled={!tok.trim() || busy === "save"} onClick={save}>{busy === "save" ? "Mengetes…" : "Tes & simpan"}</button></div>
 
-    <h3 style={{ marginTop: 16 }}>Nomor cadangan</h3>
-    <p className="note">Kalau nomor utama terputus atau diblokir, sistem otomatis pindah ke nomor cadangan (selama cadangannya tersambung) dan nomor lama jadi cadangan. Isi token perangkat <b>kedua</b> dari penyedia WhatsApp Gateway.</p>
-    <div className="addr" style={{ marginBottom: 8 }}><span className={`wa-dot ${wa?.backup?.ok && wa.backup.connected ? "on" : "off"}`} aria-hidden="true" /> {!wa?.backup ? "Belum ada nomor cadangan" : `${wa.backup.device || "–"} · ${!wa.backup.ok ? (wa.backup.reason || "Bermasalah") : wa.backup.connected ? "Terhubung, siap dipakai" : "Terputus"}`}</div>
-    <div className="row"><input type="password" autoComplete="off" value={tok2} onChange={e => setTok2(e.target.value)} placeholder="Tempel token perangkat cadangan" aria-label="Token WhatsApp cadangan" style={{ flex: 1, minWidth: 200 }} />
-      <button className="btn primary" disabled={!tok2.trim() || busy === "save2"} onClick={() => save2(tok2)}>{busy === "save2" ? "Mengetes…" : "Tes & simpan cadangan"}</button>
-      {wa?.backup && <button className="btn ghost danger" disabled={busy === "save2"} onClick={() => confirm("Hapus nomor cadangan?") && save2("")}>Hapus cadangan</button>}</div>
-    {wa?.backup && <div className="row" style={{ marginTop: 10, alignItems: "center" }}>
-      <button className="btn ok" disabled={!!busy} onClick={swap}>{busy === "swap" ? "Menukar…" : "⇄ Tukar: pakai nomor cadangan sekarang"}</button>
-      <label className="row" style={{ gap: 8, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={au} disabled={busy === "auto"} onChange={flipAuto} /> Pindah otomatis kalau nomor utama terputus</label></div>}
+    <h3 style={{ marginTop: 16 }}>Nomor lain (antrean)</h3>
+    <p className="note">Tambah nomor WhatsApp sebanyak yang dibutuhkan (token perangkat dari penyedia WhatsApp Gateway). Nomor aktif di atas dipakai mengirim; nomor di antrean dipakai bergiliran atau saat nomor aktif terputus. Nomor yang terlewati pindah ke belakang antrean.</p>
+    {list.length > 0 && <ol className="stops" style={{ marginBottom: 10 }}>{list.map((b, i) => <li key={b.index + b.token_hint}>
+      <span className="num" style={{ background: "var(--muted)" }}>{i + 2}</span>
+      <div><div className="addr"><span className={`wa-dot ${b.ok && b.connected ? "on" : "off"}`} aria-hidden="true" /> {b.device || "–"}{b.name ? <span className="meta"> · {b.name}</span> : ""}</div>
+        <div className="meta">{!b.ok ? (b.reason || "Bermasalah") : b.connected ? "Terhubung" : "Terputus"} · token {b.token_hint}</div></div>
+      <div className="row" style={{ gap: 6 }}><button className="btn ok sm" disabled={!!busy} onClick={() => useNow(b)}>{busy === "use" + b.index ? "Menukar…" : "Pakai sekarang"}</button>
+        <button className="btn ghost sm danger" disabled={!!busy} onClick={() => removeSpare(b)}>Hapus</button></div></li>)}</ol>}
+    <div className="row"><input type="password" autoComplete="off" value={tok2} onChange={e => setTok2(e.target.value)} placeholder="Tempel token perangkat nomor lain" aria-label="Token WhatsApp tambahan" style={{ flex: 1, minWidth: 200 }} />
+      <button className="btn primary" disabled={!tok2.trim() || busy === "add"} onClick={addSpare}>{busy === "add" ? "Mengetes…" : "+ Tes & tambah nomor"}</button></div>
+    {list.length > 0 && <div className="stack" style={{ marginTop: 12, gap: 8 }}>
+      <div className="row" style={{ alignItems: "center", gap: 8 }}><label htmlFor="wa-rot" className="lbl" style={{ margin: 0 }}>Ganti nomor otomatis</label>
+        <select id="wa-rot" value={rot} disabled={busy === "rot"} onChange={e => saveRot(e.target.value)}>
+          <option value="0">Mati (tetap pakai nomor aktif)</option>{[1, 2, 3, 5, 7].map(d => <option key={d} value={d}>Tiap {d} hari</option>)}</select></div>
+      <label className="row" style={{ gap: 8, alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={au} disabled={busy === "auto"} onChange={flipAuto} /> Pindah otomatis kalau nomor aktif terputus / diblokir</label>
+      <p className="note">Pergantian terjadi saat WhatsApp pertama dikirim setelah jadwalnya lewat. Nomor yang sedang terputus dilewati.</p></div>}
 
     <h3 style={{ marginTop: 16 }}>Sambungkan ulang WhatsApp</h3>
     <p className="note">Kalau status Terputus, sambungkan lagi dari HP outlet: WhatsApp → Perangkat tertaut → Tautkan perangkat.</p>

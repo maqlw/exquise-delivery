@@ -66,20 +66,26 @@ Deno.serve(async (req) => {
     if (group && sib.every(x => ["sampai", "gagal"].includes(x.status)) && await claim("done_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_selesai"), col: "done_sent_at" });
   }
 
-  // Token dari Pengaturan (app_secrets) kalau ada, kalau tidak dari secret server.
-  const { data: secs } = await admin.from("app_secrets").select("key, value").in("key", ["fonnte_token", "fonnte_token_2"]);
+  // Token dari Pengaturan (app_secrets) kalau ada, kalau tidak dari secret server. fonnte_spares = antrean nomor berikutnya.
+  const { data: secs } = await admin.from("app_secrets").select("key, value").in("key", ["fonnte_token", "fonnte_spares"]);
   const sv = (k: string) => secs?.find((s: any) => s.key === k)?.value;
+  let spares: string[] = []; try { spares = JSON.parse(sv("fonnte_spares") || "[]").filter((x: unknown) => typeof x === "string" && x); } catch { /* kosong */ }
   let token = sv("fonnte_token") || Deno.env.get("FONNTE_TOKEN");
-  // Nomor cadangan: kalau nomor utama terputus/diblokir dan cadangan tersambung, tukar posisi (cadangan jadi utama) lalu kirim dari sana.
-  const spare = sv("fonnte_token_2");
-  const { data: aw } = await admin.from("settings").select("value").eq("key", "wa_auto_switch").maybeSingle();
-  if (token && spare && aw?.value?.on !== false && msgs.some(m => m.phone)) { // bisa dimatikan di Pengaturan
+  if (token && spares.length && msgs.some(m => m.phone)) {
+    const pool = [token, ...spares];
     const dev = (t: string) => fetch("https://api.fonnte.com/device", { method: "POST", headers: { Authorization: t } }).then(r => r.json()).then(d => d.device_status === "connect", () => null);
-    if (await dev(token) === false && await dev(spare) === true) { // null = Fonnte tidak bisa dicek: jangan menukar
-      const at = new Date().toISOString();
-      await admin.from("app_secrets").upsert([{ key: "fonnte_token", value: spare, updated_at: at }, { key: "fonnte_token_2", value: token, updated_at: at }]);
-      token = spare;
-    }
+    const firstOk = async () => { for (let i = 1; i < pool.length; i++) if (await dev(pool[i]) === true) return i; return -1; };
+    // Putar antrean: nomor ke-i jadi aktif, nomor sebelumnya pindah ke belakang.
+    const promote = async (i: number) => {
+      const next = [...pool.slice(i), ...pool.slice(0, i)], at = new Date().toISOString();
+      await admin.from("app_secrets").upsert([{ key: "fonnte_token", value: next[0], updated_at: at }, { key: "fonnte_spares", value: JSON.stringify(next.slice(1)), updated_at: at }]);
+      token = next[0];
+    };
+    const { data: cfg } = await admin.from("settings").select("key, value").in("key", ["wa_rotate", "wa_auto_switch"]);
+    const cv = (k: string) => cfg?.find((c: any) => c.key === k)?.value;
+    const days = Number(cv("wa_rotate")?.days) || 0;
+    if (days > 0 && (await admin.rpc("wa_rotate_due", { p_days: days })).data === true) { const i = await firstOk(); if (i > 0) await promote(i); } // giliran terjadwal
+    else if (cv("wa_auto_switch")?.on !== false && await dev(token) === false) { const i = await firstOk(); if (i > 0) await promote(i); } // nomor aktif putus; null = tidak bisa dicek, jangan pindah
   }
   // Jeda antar WhatsApp (Pengaturan, default 30 dtk): pesan beruntun dijadwalkan lewat parameter schedule Fonnte, bukan dikirim sekaligus.
   const { data: gp } = await admin.from("settings").select("value").eq("key", "wa_gap").maybeSingle();

@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v065** | 09/12/2026 | **Banyak nomor WhatsApp (bebas ditambah, maks. 30).** Pengaturan → WhatsApp Gateway → Nomor lain (antrean): tambah/hapus nomor, tombol **Pakai sekarang** per nomor, pilihan **Ganti nomor otomatis** (mati / tiap 1, 2, 3, 5, 7 hari), dan centang pindah otomatis kalau nomor aktif terputus. Nomor yang terputus dilewati; nomor yang terlewati pindah ke belakang antrean. |
 | **v064** | 09/12/2026 | WhatsApp Gateway: tombol **⇄ Tukar** untuk langsung memakai nomor cadangan sebagai nomor utama (nomor lama jadi cadangan), dan centang **Pindah otomatis** (ON/OFF) kalau nomor utama terputus. Catatan "nomer ini hanya untuk informasi pengiriman" ditambahkan juga ke template grup mulai, grup selesai, dan gagal kirim. |
 | **v063** | 08/12/2026 | **Nomor WhatsApp cadangan.** Di Pengaturan → WhatsApp Gateway bisa diisi token perangkat kedua. Kalau nomor utama terputus/diblokir dan cadangannya tersambung, sistem otomatis pindah ke cadangan (nomor lama jadi cadangan). |
 | **v062** | 08/12/2026 | Tombol konfirmasi beranimasi mobil box (diadaptasi dari Depot, Code and Chill) di: konfirmasi upload Excel (sekarang ada jendela ringkasan dulu sebelum disimpan: file, sheet, tanggal, jumlah pesanan & driver), Tambah manual, dan Kirim rute ke kurir. |
