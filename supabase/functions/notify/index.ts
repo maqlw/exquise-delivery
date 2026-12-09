@@ -72,7 +72,8 @@ Deno.serve(async (req) => {
   let token = sv("fonnte_token") || Deno.env.get("FONNTE_TOKEN");
   // Nomor cadangan: kalau nomor utama terputus/diblokir dan cadangan tersambung, tukar posisi (cadangan jadi utama) lalu kirim dari sana.
   const spare = sv("fonnte_token_2");
-  if (token && spare && msgs.some(m => m.phone)) {
+  const { data: aw } = await admin.from("settings").select("value").eq("key", "wa_auto_switch").maybeSingle();
+  if (token && spare && aw?.value?.on !== false && msgs.some(m => m.phone)) { // bisa dimatikan di Pengaturan
     const dev = (t: string) => fetch("https://api.fonnte.com/device", { method: "POST", headers: { Authorization: t } }).then(r => r.json()).then(d => d.device_status === "connect", () => null);
     if (await dev(token) === false && await dev(spare) === true) { // null = Fonnte tidak bisa dicek: jangan menukar
       const at = new Date().toISOString();

@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
   const { action, token: newToken, type, whatsapp, slot } = await req.json().catch(() => ({}));
   const { data: sec } = await db.from("app_secrets").select("value").eq("key", "fonnte_token").maybeSingle();
   const token = sec?.value || Deno.env.get("FONNTE_TOKEN") || "", source = sec?.value ? "pengaturan" : "server";
-  if ((action === "save" || action === "qr") && !(await asUser.rpc("is_owner")).data) return json({ error: "Hanya pemilik yang bisa mengganti token atau menyambung ulang WhatsApp" }, 403);
+  if ((action === "save" || action === "qr" || action === "swap") && !(await asUser.rpc("is_owner")).data) return json({ error: "Hanya pemilik yang bisa mengganti token atau menyambung ulang WhatsApp" }, 403);
   try {
     if (action === "save") {
       const t = String(newToken ?? "").trim();
@@ -49,6 +49,14 @@ Deno.serve(async (req) => {
       if (!(d.status === true || d.status === "true")) return json({ error: `Token ditolak: ${d.reason || "tidak dikenal"}. Token lama tetap dipakai.` }, 400);
       await db.from("app_secrets").upsert({ key: "fonnte_token", value: t, updated_at: new Date().toISOString(), updated_by: user?.id });
       return json(profile(d, t, "pengaturan"));
+    }
+    if (action === "swap") { // tukar manual: cadangan jadi utama, utama jadi cadangan
+      const { data: s2 } = await db.from("app_secrets").select("value").eq("key", "fonnte_token_2").maybeSingle();
+      if (!s2?.value || !token) return json({ error: "Belum ada nomor cadangan untuk ditukar" }, 400);
+      const at = new Date().toISOString();
+      await db.from("app_secrets").upsert([{ key: "fonnte_token", value: s2.value, updated_at: at, updated_by: user?.id }, { key: "fonnte_token_2", value: token, updated_at: at, updated_by: user?.id }]);
+      const [d1, d2] = await Promise.all([fonnte("device", s2.value), fonnte("device", token)]);
+      return json({ ...profile(d1, s2.value, "pengaturan"), backup: profile(d2, token, "cadangan") });
     }
     if (!token) return json({ ok: false, reason: "Token WhatsApp Gateway belum diatur", source: "kosong" });
     if (action === "status") {
