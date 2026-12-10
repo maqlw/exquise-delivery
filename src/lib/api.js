@@ -70,6 +70,7 @@ export const uploadHistory = async () => must(await sb.from("uploads").select("i
 export const uploadFile = async id => must(await sb.from("uploads").select("file_b64").eq("id", id).single()).file_b64;
 export const insertOrder = async o => must(await sb.from("orders").insert(toDb(o)).select("*").single());
 export const updateOrder = async (id, patch) => must(await sb.from("orders").update(patch).eq("id", id).select("*").single());
+export const unrouteOrder = async id => must(await sb.from("route_stops").delete().eq("order_id", id));
 export const reschedule = async (id, ymd, cost) => must(await sb.rpc("reschedule_order", { p_order: id, p_new_date: ymd, p_cost: cost }));
 export const attempts = async id => must(await sb.from("order_attempts").select("*").eq("order_id", id).order("created_at"));
 export const attemptsRange = async (from, to) => must(await sb.from("order_attempts").select("ship_date, via, cost").gte("ship_date", from).lte("ship_date", to).limit(10000));
@@ -78,6 +79,7 @@ export const addressHistory = async id => must(await sb.from("order_address_hist
 export const waLogs = async id => must(await sb.from("wa_logs").select("*").eq("order_id", id).order("created_at"));
 
 export async function sendRoutes(ymd, oid, batch, routes) {
+  await notRoutedYet(Object.values(routes).flatMap(r => r.seq.map(o => o.id)));
   for (const [courierId, r] of Object.entries(routes)) {
     if (!r.seq.length) continue;
     const route = must(await sb.from("routes").insert({ ship_date: ymd, origin_id: oid, batch, courier_id: courierId, km: Math.round(r.km * 10) / 10 }).select("id").single());
@@ -88,7 +90,13 @@ export async function sendRoutes(ymd, oid, batch, routes) {
 // Tambahan setelah batch dikirim: alamat disambung ke rute kurir yang sudah ada (1 rute per kurir per batch), rute dibuka lagi kalau sudah selesai.
 // Kurir berhalangan setelah rute dikirim: pindahkan pesanan yang belum selesai ke rute kurir lain (batch sama).
 export const reassignOrders = async (ids, courierId) => must(await sb.rpc("reassign_orders", { p_orders: ids, p_courier: courierId }));
+// Pesanan yang sudah ada di rute lain (mis. tanggal diganti tanpa Jadwalkan ulang) tidak boleh masuk rute kedua: beri tahu yang mana.
+async function notRoutedYet(ids) {
+  const hit = must(await sb.from("route_stops").select("order_id, orders(code), routes(ship_date, batch, couriers(name))").in("order_id", ids));
+  if (hit.length) throw new Error("Sudah ada di rute lain: " + hit.map(h => `${h.orders?.code} (${h.routes?.ship_date?.split("-").reverse().join("/")} · ${h.routes?.couriers?.name} · Batch ${h.routes?.batch})`).join(", ") + ". Pakai Jadwalkan ulang / Pindahkan dulu.");
+}
 export async function sendExtra(ymd, oid, batch, routes) {
+  await notRoutedYet(Object.values(routes).flatMap(r => r.seq.map(o => o.id)));
   for (const [courierId, r] of Object.entries(routes)) {
     if (!r.seq.length) continue;
     let route = must(await sb.from("routes").select("id, route_stops(seq)").eq("ship_date", ymd).eq("batch", batch).eq("courier_id", courierId).maybeSingle());

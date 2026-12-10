@@ -114,7 +114,11 @@ function Admin({ email, me }) {
     selesai: o => setModal({ kind: "sampai", order: o }), // admin langsung menandai sampai (pihak ketiga tanpa link)
     hapus: o => setModal({ kind: "hapus", order: o }),
     async saveForm(o, existing, stay) { // stay: jendela ditutup sendiri oleh tombol animasi setelah selesai
-      if (existing) await api.updateOrder(existing.id, api.toDb(o)); else await api.insertOrder(o);
+      // Tanggal kirim diganti lewat Edit: lepas dari rute tanggal lama supaya tidak "nyangkut" (pesanan gagal dicatat seperti Jadwalkan ulang).
+      const moved = existing && o.ymd !== existing.ymd && ["draft", "siap", "gagal"].includes(existing.ship);
+      if (moved && existing.ship === "gagal") await api.reschedule(existing.id, o.ymd, null);
+      else if (moved) await api.unrouteOrder(existing.id);
+      if (existing) await api.updateOrder(existing.id, { ...api.toDb(o), ...(moved && { status: "draft" }) }); else await api.insertOrder(o);
       if (!stay) setModal(null); toast(existing ? `Perubahan ${existing.code} disimpan` : `Pesanan ${o.code || "baru"} ditambahkan`);
       await reload(existing ? date : o.ymd);
     },
