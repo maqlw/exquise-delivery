@@ -96,7 +96,7 @@ export function FailForm({ onSave, onCancel, busy }) {
   </div>);
 }
 
-export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched, onGagal }) {
+export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched, onGagal, onQuiet }) {
   const s = status(order), canKirim = !["jalan", "sampai", "pickup"].includes(s), canSampai = ["jalan", "pickup", "pihak3", "gagal"].includes(s);
   const [busy, setBusy] = useState(false);
   return (
@@ -105,6 +105,7 @@ export function UpdateChoice({ order, onClose, onKirim, onSampai, onResched, onG
       <button className="opt" disabled={!canKirim || busy} onClick={async () => { setBusy(true); await onKirim(); }}><b>1 · Kirim</b><span>{busy ? "Mengirim WhatsApp…" : "Status jadi Dalam perjalanan. WhatsApp ke pemesan (dengan link lacak) dan ke penerima."}</span></button>
       <button className="opt" disabled={!canSampai || busy} onClick={onSampai}><b>2 · Sampai</b><span>{canSampai ? "Isi nama penerima barang, status penerima, dan foto bukti. WhatsApp konfirmasi ke pemesan." : "Tekan Kirim dulu sebelum menandai sampai."}</span></button>
       {!["sampai", "gagal", "pickup"].includes(s) && onGagal && <button className="opt" disabled={busy} onClick={onGagal}><b>3 · Gagal kirim</b><span>Ditolak, salah alamat, kue rusak, dsb. (juga untuk Lalamove / pihak ketiga). WhatsApp ke pemesan, lalu bisa dijadwalkan ulang.</span></button>}
+      {onQuiet && <button className="opt" disabled={busy} onClick={onQuiet}><b>{s === "sampai" ? "Ganti foto & penerima" : "Selesai langsung"} · tanpa WhatsApp</b><span>{s === "sampai" ? "Perbaiki foto bukti / nama penerima. Tidak ada WhatsApp yang dikirim." : "Barang sudah sampai tapi belum ditandai (kurir lupa / jalan sebelum di-dispatch): upload foto, pesanan langsung Sampai dan link lacak ikut ter-update. Tidak ada WhatsApp ke pemesan maupun penerima."}</span></button>}
       {s === "gagal" && onResched && <button className="opt" disabled={busy} onClick={onResched}><b>3 · Jadwalkan ulang</b><span>Ditolak / salah alamat / kue rusak: pilih tanggal kirim baru dan ganti alamat bila perlu. Link lacak customer tetap sama.</span></button>}
     </Modal>
   );
@@ -121,7 +122,7 @@ function PhotoPick({ id, label, hint, prev, onPick }) {
 }
 
 // need = foto penerima wajib (kurir). Admin yang menandai sampai untuk pihak ketiga boleh tanpa foto.
-export function SampaiForm({ order, onClose, onSave, need }) {
+export function SampaiForm({ order, onClose, onSave, need, quiet }) { // quiet = admin menyelesaikan tanpa WhatsApp
   const [name, setName] = useState(order.receivedBy || order.recipient), [rel, setRel] = useState(order.receivedRel || REL[0]);
   const [file, setFile] = useState(null), [prev, setPrev] = useState(order.archived ? null : order.proof);
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
@@ -133,9 +134,10 @@ export function SampaiForm({ order, onClose, onSave, need }) {
     try { await onSave({ name: name.trim(), rel, file }); } catch (x) { setErr(x.message + (/fetch|network|timeout|failed/i.test(x.message) ? " · Sinyal bermasalah: coba Simpan lagi, foto tidak perlu diulang." : "")); setBusy(false); }
   }
   return (
-    <Modal title={`Pesanan sampai · ${order.code}`} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Batal</button><button className="btn ok" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : "Simpan, pesanan sampai"}</button></>}>
+    <Modal title={`${quiet ? "Selesai langsung" : "Pesanan sampai"} · ${order.code}`} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Batal</button><button className="btn ok" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : quiet ? "Simpan, selesai (tanpa WA)" : "Simpan, pesanan sampai"}</button></>}>
       <p className="sub">{order.address}</p>
+      {quiet && <div className="banner ok">Tanpa WhatsApp: pemesan dan penerima tidak dikabari. Status jadi Sampai dan foto langsung tampil di link lacak.</div>}
       <div className="form">
         <Field id="s-rel" full label="Siapa yang menerima? *"><select id="s-rel" value={rel} onChange={e => { const v = e.target.value; setRel(v);
           if (v === REL[0]) setName(order.recipient); else if (name.trim() === order.recipient) setName(""); /* diterima orang lain: nama wajib diisi ulang */ }}>{REL.map(r => <option key={r}>{r}</option>)}</select></Field>

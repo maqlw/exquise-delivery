@@ -143,6 +143,12 @@ function Admin({ email, me }) {
       await api.updateOrder(existing.id, api.toDb(o)); // alamat & data lain dari form
       setModal(null); toast(`${existing.code} dijadwalkan ulang ke ${dmy(o.ymd)}`); await reload(o.ymd);
     },
+    // Admin menyelesaikan tanpa WhatsApp (kurir lupa menandai / jalan sebelum di-dispatch). Foto wajib.
+    async quiet(o, { name, rel, file }) {
+      const at = new Date().toISOString(), up = file && await api.uploadProof(o.token, file);
+      await api.updateOrder(o.id, { status: "sampai", receiver_name: name, receiver_relation: rel, proof_path: up || o.proofPath, delivered_at: o.doneAt || at, sent_at: o.sentAt || at, fail_reason: null });
+      setModal(null); toast(`${o.code} selesai (tanpa WhatsApp)`); reload();
+    },
     async remove(o) { await api.deleteOrder(o.id); setModal(null); toast(`Pesanan ${o.code} dihapus`); reload(); },
   };
   const close = () => setModal(null);
@@ -168,7 +174,9 @@ function Admin({ email, me }) {
     </div>
       {modal?.kind === "form" && <OrderForm order={modal.order} history={modal.history} origins={master.origins} defaults={{ ymd: date, origin: ui.origin, via: "internal" }} onClose={close} onSave={(o, stay) => act.saveForm(o, modal.order, stay)} />}
       {modal?.kind === "update" && <UpdateChoice order={modal.order} onClose={close} onKirim={() => act.kirim(modal.order)} onSampai={() => setModal({ kind: "sampai", order: modal.order })}
-        onResched={() => setModal({ kind: "resched", order: modal.order })} onGagal={() => setModal({ kind: "gagal", order: modal.order })} />}
+        onResched={() => setModal({ kind: "resched", order: modal.order })} onGagal={() => setModal({ kind: "gagal", order: modal.order })}
+        onQuiet={() => setModal({ kind: "quiet", order: modal.order })} />}
+      {modal?.kind === "quiet" && <SampaiForm quiet need order={modal.order} onClose={close} onSave={v => act.quiet(modal.order, v)} />}
       {modal?.kind === "gagal" && <Modal title={`Gagal kirim · ${modal.order.code}`} onClose={close}><p className="sub">{modal.order.recipient} · {modal.order.address}</p><FailForm onSave={r => act.gagal(modal.order, r)} onCancel={close} /></Modal>}
       {modal?.kind === "resched" && <OrderForm resched order={{ ...modal.order, ymd: modal.order.ymd < todayYmd() ? todayYmd() : modal.order.ymd }} origins={master.origins} onClose={close} onSave={o => act.resched(o, modal.order)} />}
       {modal?.kind === "sampai" && <SampaiForm order={modal.order} onClose={close} onSave={v => act.sampai(modal.order, v)} />}
