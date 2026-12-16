@@ -4,7 +4,7 @@ import PinMap from "../components/PinMap.jsx";
 import { Pill, Empty, StopInfo, Search } from "../components/ui.jsx";
 import { BATCH, VIA, status, hhmm, fmtKm, dmy, returnLabel } from "../lib/logic.js";
 import VanButton from "../components/VanButton.jsx";
-import { updateOrder, sendRoutes, sendExtra, lalamove, reassignOrders } from "../lib/api.js";
+import { updateOrder, sendRoutes, sendExtra, lalamove, anteraja, reassignOrders } from "../lib/api.js";
 
 export default function Dispatch({ orders, origins, couriers, settings, P, date, ui, setUi, reload, toast, routes, positions, act, locked }) {
   const [busy, setBusy] = useState(false), [sel, setSel] = useState(new Set()), [q, setQ] = useState(""), [shut, setShut] = useState({}), [pg, setPg] = useState(0), [vf, setVf] = useState("");
@@ -121,6 +121,7 @@ export default function Dispatch({ orders, origins, couriers, settings, P, date,
       <section className="panel"><h2>Pihak ketiga · {ext.length}{ext.length > 0 && <span className="meta"> · {ext.filter(o => !fin(o)).length} belum selesai</span>}</h2><p className="note">Lalamove: pesan langsung dari sini supaya status, foto bukti & WhatsApp otomatis. Centang 2 pesanan Lalamove atau lebih dari outlet yang sama untuk <b>1 driver banyak alamat</b>. GoSend/Grab: pesan di aplikasinya lalu tempel link tracking.</p>
         {ext.length > 0 && <div className="seg" role="group" aria-label="Saring penyedia" style={{ margin: "10px 0", flexWrap: "wrap" }}>
           {["", ...vias].map(k => <button type="button" key={k || "all"} aria-pressed={vfOn === k} onClick={() => { setVf(k); setPg(0); }}>{k ? VIA[k] || k : "Semua"} <small>{k ? ext.filter(o => o.via === k).length : ext.length}</small></button>)}</div>}
+        {isAA(vfOn) && <AwbBulk toast={toast} reload={reload} />}
         {sel.size >= 2 && <LalamoveMulti list={ext.filter(o => sel.has(o.id))} origins={origins} toast={toast} reload={reload} done={() => setSel(new Set())} />}
         {ext.length ? <><ol className="stops">{extHit.slice(p * PER, p * PER + PER).map(o => <ExtRow key={o.id} o={o} save={save} toast={toast} reload={reload} act={act} org={origins[o.origin]}
           checked={sel.has(o.id)} onCheck={canMulti(o) ? () => { const n = new Set(sel); n.has(o.id) ? n.delete(o.id) : n.add(o.id); setSel(n); } : null} />)}</ol>
@@ -209,7 +210,32 @@ function ExtRow({ o, save, toast, reload, act, org, checked, onCheck }) {
     {o.via === "lalamove" ? !llmLive && <LinkLlm o={o} toast={toast} reload={reload} save={save} /> : <div className="row" style={{ marginTop: 6 }}><Pill s="pihak3">{VIA[o.via]}</Pill><input type="url" aria-label={`Link tracking ${o.code}`} placeholder={`Tempel link tracking ${VIA[o.via]}`} value={v} onChange={e => setV(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
       <button className="btn ghost" onClick={() => v && !/^https:\/\/\S+$/.test(v.trim()) ? toast("Link harus diawali https://") : save(o, { ext_link: v.trim() || null }, v.trim() ? "Link tracking disimpan" : "Link dihapus")}>Simpan</button></div>}
     {!o.llm && !["jalan", "sampai", "gagal"].includes(o.ship) && <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => act.edit(o)}>Edit pesanan</button>}
+    {isAA(o.via) && <AwbBox o={o} toast={toast} reload={reload} />}
     {o.via === "lalamove" && <LalamoveBox o={o} toast={toast} reload={reload} org={org} act={act} />}</div><span /></li>);
+}
+
+// AnterAja: tempel nomor resi -> status & nama penerima diambil otomatis (dicek ulang tiap 10 menit).
+const isAA = via => /anter\s*aja/i.test(VIA[via] || "");
+const AA_OUT = r => !r.found ? "Resi tersimpan. AnterAja belum punya riwayat untuk resi ini; dicek lagi otomatis tiap 10 menit." : `AnterAja: ${r.msg || "kode " + r.code}`;
+function AwbBox({ o, toast, reload }) {
+  const [v, setV] = useState(o.awb || ""), [busy, setBusy] = useState(false);
+  const run = async (action, extra) => { setBusy(true); try { const r = await anteraja(action, { order_id: o.id, ...extra }); toast(action === "unlink" ? "Resi dilepas" : AA_OUT(r)); await reload(); } catch (e) { toast("Gagal: " + e.message); } setBusy(false); };
+  return (<div style={{ marginTop: 6 }}><div className="row">
+    <input aria-label={`Nomor resi AnterAja ${o.code}`} placeholder="Tempel nomor resi AnterAja" value={v} onChange={e => setV(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
+    <button className="btn ghost" disabled={busy || !v.trim()} onClick={() => run(v.trim().toUpperCase() === o.awb ? "sync" : "link", { waybill: v })}>{busy ? "Mengecek…" : v.trim().toUpperCase() === o.awb ? "Cek status" : "Hubungkan"}</button>
+    {o.awb && <button className="btn ghost sm danger" disabled={busy} onClick={() => confirm("Lepas resi dari pesanan ini?") && run("unlink")}>Lepas</button>}</div>
+    {o.awb && <div className="meta" style={{ marginTop: 4 }}>Resi <span className="mono">{o.awb}</span> · {o.awbMsg || "menunggu kabar dari AnterAja"}</div>}</div>);
+}
+// Tempel banyak resi sekaligus: satu baris = kode pesanan + nomor resi (dipisah tab, spasi, koma, atau titik koma).
+function AwbBulk({ toast, reload }) {
+  const [t, setT] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
+  const pairs = t.split(/\n/).map(l => l.trim().split(/[\t,; ]+/).filter(Boolean)).filter(x => x.length >= 2).map(x => ({ code: x[0], waybill: x[x.length - 1] }));
+  async function go() { setBusy(true); try { const r = await anteraja("bulk", { pairs }); setRes(r); toast(`${r.saved} resi tersimpan`); if (r.saved) { setT(""); await reload(); } } catch (e) { toast("Gagal: " + e.message); } setBusy(false); }
+  return (<details className="panel" style={{ margin: "10px 0", padding: "10px 14px" }}><summary><b>Tempel resi AnterAja massal</b></summary>
+    <p className="note">Satu baris = <b>kode pesanan</b> lalu <b>nomor resi</b> (boleh salin 2 kolom dari Excel). Contoh: <span className="mono">GD202612160001 10001234567890</span>. Status dicek otomatis tiap 10 menit.</p>
+    <textarea aria-label="Daftar kode pesanan dan nomor resi" rows={5} value={t} onChange={e => setT(e.target.value)} style={{ width: "100%" }} placeholder={"GD202612160001\t10001234567890\nGD202612160002\t10001234567891"} />
+    <div className="row" style={{ marginTop: 6 }}><button className="btn primary" disabled={busy || !pairs.length} onClick={go}>{busy ? "Menyimpan…" : `Simpan ${pairs.length} resi`}</button></div>
+    {res && (res.missing.length > 0 || res.bad.length > 0) && <div className="banner warn" style={{ marginTop: 8 }}>{res.missing.length > 0 && <>Kode pesanan tidak ditemukan: {res.missing.join(", ")}. </>}{res.bad.length > 0 && <>Baris bermasalah: {res.bad.join(", ")}.</>}</div>}</details>);
 }
 
 // 1 driver Lalamove ke banyak alamat: Lalamove menyusun urutan searah (isRouteOptimized), satu ongkir total.

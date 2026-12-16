@@ -37,6 +37,7 @@ function Detail({ o, ctx }) {
   const info2 = [["Kode", <span className="mono">{o.code}</span>], ["Pemesan", <>{o.sender}{o.phoneSender && <> · <span className="mono">{o.phoneSender}</span></>}</>],
     ["Penerima", <>{o.recipient}{o.phone ? <> · <span className="mono">{o.phone}</span></> : " · tanpa No HP"}</>], ["Alamat", o.address], ["Item", o.item],
     ...(o.notes ? [["Wording", o.notes]] : []), ["Kiriman", info.c ? `Kurir ${info.c.name} · Batch ${info.b}` : VIA[o.via]], ...(o.deadline != null ? [["Request jam", hhmm(o.deadline)]] : []),
+    ...(o.awb ? [["Resi", <><span className="mono">{o.awb}</span>{o.awbMsg && <div className="meta">{o.awbMsg}</div>}</>]] : []),
     ...(o.receivedBy ? [["Diterima oleh", <>{o.receivedBy} <Pill s="ok">{o.receivedRel}</Pill></>]] : [])];
   const link = trackUrl(o.token);
   return (<>

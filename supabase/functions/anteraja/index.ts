@@ -1,0 +1,86 @@
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+// AnterAja (API v2.1.0, lihat docs/ANTERAJA.md). Tahap 1: resi ditempel admin, status diambil dari /tracking.
+// Secret: ANTERAJA_SECRET (wajib). ANTERAJA_BASE / ANTERAJA_KEY_ID hanya untuk mengganti bawaan (mis. ke server uji SIT).
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const BASE = Deno.env.get("ANTERAJA_BASE") || "https://doit.anteraja.id/EXQU", KEY_ID = Deno.env.get("ANTERAJA_KEY_ID") || "Anteraja_x_EXQU", SECRET = Deno.env.get("ANTERAJA_SECRET") || "";
+const URL_ = Deno.env.get("SUPABASE_URL")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const notify = (order_id: string, kind: string) => fetch(`${URL_}/functions/v1/notify`, { method: "POST", headers: { Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" }, body: JSON.stringify({ order_id, kind }) }).then(r => r.json()).catch(e => ({ error: String(e) }));
+const note = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+const awbOf = (v: unknown) => String(v ?? "").replace(/\s+/g, "").toUpperCase();
+const ts = (v: unknown) => { const t = Date.parse(String(v ?? "").replace(/([+-]\d{2})(\d{2})$/, "$1:$2")); return isNaN(t) ? Date.now() : t; };
+// Hubungan penerima dari AnterAja -> pilihan yang dipakai aplikasi.
+const rel = (v: unknown) => { const s = String(v ?? "").toLowerCase();
+  return /keluarga|saudara|istri|suami|anak|orang ?tua|family/.test(s) ? "Keluarga / saudara" : /satpam|security|resepsionis|recept|front/.test(s) ? "Satpam / resepsionis"
+    : /rekan|kantor|kolega|karyawan|staff|staf/.test(s) ? "Rekan kerja" : /tetangga/.test(s) ? "Tetangga" : !s || /ybs|sendiri|bersangkutan|penerima|self/.test(s) ? "Penerima langsung" : "Lainnya"; };
+
+async function aa(path: string, body: unknown) {
+  if (!SECRET) throw new Error("Kunci AnterAja belum diisi (secret ANTERAJA_SECRET di Supabase)");
+  const r = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json", "access-key-id": KEY_ID, "secret-access-key": SECRET }, body: JSON.stringify(body) });
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { throw new Error(`AnterAja ${r.status}: ${t.slice(0, 120)}`); }
+}
+
+// Ambil riwayat resi lalu terapkan ke pesanan. WhatsApp hanya kalau kejadiannya masih baru (< 12 jam): resi lama yang baru ditempel tidak membanjiri WA.
+async function syncOne(db: any, o: any) {
+  const r = await aa("/tracking", { waybill_no: o.ext_awb });
+  if (r.status !== 200) throw new Error(r.info || "AnterAja menolak permintaan");
+  const hist = [...(r.content?.history || [])].sort((a: any, b: any) => ts(a.timestamp) - ts(b.timestamp)), now = new Date().toISOString();
+  if (!hist.length) { await db.from("orders").update({ ext_checked_at: now }).eq("id", o.id); return { found: false }; }
+  const last = hist[hist.length - 1], by = (c: number) => hist.find((h: any) => +h.tracking_code === c), msg = (h: any) => note(h?.message?.id ?? h?.message);
+  const fresh = (h: any) => Date.now() - ts(h.timestamp) < 12 * 3600e3, iso = (h: any) => new Date(ts(h.timestamp)).toISOString();
+  const done = by(250), ret = by(255), picked = hist.find((h: any) => +h.tracking_code >= 200 && ![400, 420, 421, 422, 423, 430].includes(+h.tracking_code));
+  await db.from("orders").update({ ext_code: +last.tracking_code, ext_msg: msg(last), ext_checked_at: now }).eq("id", o.id);
+  let status = o.status, wa = null;
+  const move = async (patch: Record<string, unknown>, from: string[], kind: string, h: any) => {
+    const { data } = await db.from("orders").update(patch).eq("id", o.id).in("status", from).select("id");
+    if (data?.length) { status = patch.status as string; if (fresh(h)) wa = await notify(o.id, kind); }
+  };
+  if (done) { const act = r.content?.order?.actual_receiver || {};
+    await move({ status: "sampai", delivered_at: iso(done), sent_at: o.sent_at || iso(picked || done), receiver_name: note(act.name) || o.recipient, receiver_relation: rel(act.relationship), fail_reason: null }, ["draft", "siap", "jalan"], "sampai", done);
+  } else if (ret) {
+    const rev = [...hist].reverse(), why = rev.find((h: any) => +h.tracking_code === 450) || rev.find((h: any) => [480, 500].includes(+h.tracking_code)); // alasan tunda lebih jelas daripada "akan diretur"
+    await move({ status: "gagal", fail_reason: note("Diretur AnterAja" + (why ? ": " + msg(why) : "")) }, ["draft", "siap", "jalan"], "gagal", ret);
+  } else if (picked) await move({ status: "jalan", sent_at: iso(picked), fail_reason: null }, ["draft", "siap"], "kirim", picked);
+  return { found: true, code: +last.tracking_code, msg: msg(last), status, wa };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const db = createClient(URL_, SERVICE), p = await req.json().catch(() => ({}));
+  try {
+    if (p.action === "poll") { // pg_cron tiap 10 menit; yang paling lama tidak dicek didahulukan
+      const { data: k } = await db.from("app_secrets").select("value").eq("key", "cron_key").maybeSingle();
+      if (!k?.value || req.headers.get("x-cron-key") !== k.value) return json({ error: "forbidden" }, 403);
+      const { data: os } = await db.from("orders").select("*").not("ext_awb", "is", null).in("status", ["draft", "siap", "jalan"]).order("ext_checked_at", { ascending: true, nullsFirst: true }).limit(120);
+      let ok = 0, fail = 0;
+      for (let i = 0; i < (os || []).length; i += 8) await Promise.all(os!.slice(i, i + 8).map((o: any) => syncOne(db, o).then(() => ok++, e => { fail++; console.error("poll gagal", o.ext_awb, String(e)); })));
+      return json({ ok, fail });
+    }
+    const asUser = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+    if (!(await asUser.rpc("is_admin")).data) return json({ error: "Hanya pemilik atau admin" }, 403);
+    if (p.action === "bulk") { // [{code, waybill}] dari tempel massal; status menyusul lewat poll
+      const pairs = (Array.isArray(p.pairs) ? p.pairs : []).slice(0, 500), missing: string[] = [], bad: string[] = []; let n = 0;
+      for (const x of pairs) {
+        const code = String(x.code ?? "").trim(), w = awbOf(x.waybill);
+        if (!code || !/^[A-Z0-9-]{8,25}$/.test(w)) { bad.push(code || w); continue; }
+        const { data, error } = await db.from("orders").update({ ext_awb: w, ext_code: null, ext_msg: null, ext_checked_at: null }).or(`code.eq."${code.replace(/"/g, "")}",gd.eq."${code.replace(/"/g, "")}"`).select("id");
+        if (error) bad.push(`${code} (${/duplicate/.test(error.message) ? "resi sudah dipakai pesanan lain" : error.message})`); else if (!data?.length) missing.push(code); else n++;
+      }
+      return json({ saved: n, missing, bad });
+    }
+    const { data: o } = await db.from("orders").select("*").eq("id", p.order_id).maybeSingle();
+    if (!o) return json({ error: "Pesanan tidak ditemukan" }, 404);
+    if (p.action === "unlink") { await db.from("orders").update({ ext_awb: null, ext_code: null, ext_msg: null, ext_checked_at: null }).eq("id", o.id); return json({ ok: true }); }
+    if (p.action === "link") {
+      const w = awbOf(p.waybill);
+      if (!/^[A-Z0-9-]{8,25}$/.test(w)) return json({ error: "Nomor resi tidak valid (8-25 huruf/angka)" }, 400);
+      const { error } = await db.from("orders").update({ ext_awb: w, ext_code: null, ext_msg: null }).eq("id", o.id);
+      if (error) return json({ error: /duplicate/.test(error.message) ? "Resi ini sudah dipakai pesanan lain" : error.message }, 400);
+      o.ext_awb = w;
+    }
+    if (p.action === "link" || p.action === "sync") { if (!o.ext_awb) return json({ error: "Pesanan ini belum punya resi" }, 400); return json(await syncOne(db, o)); }
+    return json({ error: "action tidak dikenal" }, 400);
+  } catch (e) { return json({ error: String((e as Error).message || e) }, 502); }
+});
