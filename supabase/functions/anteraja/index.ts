@@ -19,6 +19,7 @@ async function aa(path: string, body: unknown) {
   if (!SECRET) throw new Error("Kunci AnterAja belum diisi (secret ANTERAJA_SECRET di Supabase)");
   const r = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": "application/json", "access-key-id": KEY_ID, "secret-access-key": SECRET }, body: JSON.stringify(body) });
   const t = await r.text();
+  if (r.status === 404 && !t.trim()) throw new Error("Alamat API AnterAja belum aktif (404, bukan salah kunci). Resi tetap tersimpan dan dicek lagi otomatis begitu AnterAja mengaktifkan akun Production."); // gateway AnterAja: 404 kosong = base path belum terdaftar, 401 = kunci salah
   try { return JSON.parse(t); } catch { throw new Error(`AnterAja ${r.status}: ${t.slice(0, 120)}`); }
 }
 
