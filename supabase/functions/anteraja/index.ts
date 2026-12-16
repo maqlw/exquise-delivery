@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 // AnterAja (API v2.1.0, lihat docs/ANTERAJA.md). Tahap 1: resi ditempel admin, status diambil dari /tracking.
 // Secret: ANTERAJA_SECRET (wajib). ANTERAJA_BASE / ANTERAJA_KEY_ID hanya untuk mengganti bawaan (mis. ke server uji SIT).
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-api-key", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const BASE = Deno.env.get("ANTERAJA_BASE") || "https://doit.anteraja.id/EXQU", KEY_ID = Deno.env.get("ANTERAJA_KEY_ID") || "Anteraja_x_EXQU", SECRET = Deno.env.get("ANTERAJA_SECRET") || "";
 const URL_ = Deno.env.get("SUPABASE_URL")!, SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -51,6 +51,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const db = createClient(URL_, SERVICE), p = await req.json().catch(() => ({}));
   try {
+    if (new URL(req.url).searchParams.has("hook")) { // webhook AnterAja (kunci statis di header x-api-key). Isi kiriman tidak dipercaya mentah: status diambil ulang dari /tracking.
+      const { data: k } = await db.from("app_secrets").select("value").eq("key", "anteraja_hook_key").maybeSingle();
+      const got = (req.headers.get("x-api-key") || req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+      if (!k?.value || got !== k.value) return json({ status: 401, info: "Unauthorized", content: {} }, 401);
+      const { data: o } = await db.from("orders").select("*").eq("ext_awb", awbOf(p.waybill)).maybeSingle();
+      if (o) await syncOne(db, o).catch(e => console.error("hook gagal", o.ext_awb, String(e))); // gagal di sini disusul poll 10 menit
+      return json({ status: 200, info: "OK", content: {} });
+    }
     if (p.action === "poll") { // pg_cron tiap 10 menit; yang paling lama tidak dicek didahulukan
       const { data: k } = await db.from("app_secrets").select("value").eq("key", "cron_key").maybeSingle();
       if (!k?.value || req.headers.get("x-cron-key") !== k.value) return json({ error: "forbidden" }, 403);
