@@ -236,13 +236,16 @@ function AwbBox({ o, toast, reload }) {
     {o.awb && <button className="btn ghost sm danger" disabled={busy} onClick={() => confirm("Lepas resi dari pesanan ini?") && run("unlink")}>Lepas</button>}</div>
     {o.awb && <div className="meta" style={{ marginTop: 4 }}>Resi <span className="mono">{o.awb}</span> · {o.awbMsg || "menunggu kabar dari AnterAja"}</div>}</div>);
 }
-// Tempel banyak resi sekaligus: satu baris = kode pesanan + nomor resi (dipisah tab, spasi, koma, atau titik koma).
+// Tempel banyak resi sekaligus: satu baris = kode pesanan + nomor resi, urutan bebas (dipisah tab, spasi, koma, titik koma, atau |).
+// Resi = angka 10-20 digit (atau link dashboard AnterAja yang berisi resi); sisanya kode pesanan (GD…).
+const awbIn = s => (s.match(/anteraja\.id\/\S*?(\d{10,20})/) || [, s])[1];
+const pairOf = x => { const w = x.find(s => /^\d{10,20}$/.test(s)) ?? x[x.length - 1], c = x.find(s => s !== w && /^GD/i.test(s)) ?? x.find(s => s !== w); return { code: c, waybill: w }; };
 function AwbBulk({ toast, reload }) {
   const [t, setT] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
-  const pairs = t.split(/\n/).map(l => l.trim().split(/[\t,; ]+/).filter(Boolean)).filter(x => x.length >= 2).map(x => ({ code: x[0], waybill: x[x.length - 1] }));
+  const pairs = t.split(/\n/).map(l => l.trim().split(/[\t,;| ]+/).filter(Boolean).map(awbIn)).filter(x => x.length >= 2).map(pairOf);
   async function go() { setBusy(true); try { const r = await anteraja("bulk", { pairs }); setRes(r); toast(`${r.saved} resi tersimpan`); if (r.saved) { setT(""); await reload(); } } catch (e) { toast("Gagal: " + e.message); } setBusy(false); }
   return (<details className="panel" style={{ margin: "10px 0", padding: "10px 14px" }}><summary><b>Tempel resi AnterAja massal</b></summary>
-    <p className="note">Satu baris = <b>kode pesanan</b> lalu <b>nomor resi</b> (boleh salin 2 kolom dari Excel). Contoh: <span className="mono">GD202612160001 10001234567890</span>. Status dicek otomatis tiap 10 menit.</p>
+    <p className="note">Satu baris = <b>kode pesanan</b> dan <b>nomor resi</b> (urutan bebas, boleh salin dari Excel, boleh pakai link dashboard AnterAja). Contoh: <span className="mono">GD202612160001 10001234567890</span>. Status dicek otomatis tiap 10 menit.</p>
     <textarea aria-label="Daftar kode pesanan dan nomor resi" rows={5} value={t} onChange={e => setT(e.target.value)} style={{ width: "100%" }} placeholder={"GD202612160001\t10001234567890\nGD202612160002\t10001234567891"} />
     <div className="row" style={{ marginTop: 6 }}><button className="btn primary" disabled={busy || !pairs.length} onClick={go}>{busy ? "Menyimpan…" : `Simpan ${pairs.length} resi`}</button></div>
     {res && (res.missing.length > 0 || res.bad.length > 0) && <div className="banner warn" style={{ marginTop: 8 }}>{res.missing.length > 0 && <>Kode pesanan tidak ditemukan: {res.missing.join(", ")}. </>}{res.bad.length > 0 && <>Baris bermasalah: {res.bad.join(", ")}.</>}</div>}</details>);
