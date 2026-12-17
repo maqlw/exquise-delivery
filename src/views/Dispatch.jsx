@@ -204,11 +204,21 @@ function LinkLlm({ o, toast, reload, save }) {
       {o.link && <> Link tersimpan: <a href={o.link} target="_blank" rel="noopener">buka</a> (status masih manual).</>}</div></div>);
 }
 
+// Simpan link tracking. Link dashboard AnterAja (bisnis.anteraja.id/order-details/<resi>) berisi nomor resi: resinya ikut dipasang supaya status otomatis.
+async function saveLink(o, v, save, toast, reload) {
+  const t = (v || "").trim();
+  if (t && !/^https:\/\/\S+$/.test(t)) return toast("Link harus diawali https://");
+  await save(o, { ext_link: t || null }, t ? "Link tracking disimpan" : "Link dihapus");
+  const m = isAA(o.via) && !o.awb && t.match(/anteraja\.id\/\S*?(\d{10,20})/);
+  if (!m) return;
+  try { const r = await anteraja("link", { order_id: o.id, waybill: m[1] }); toast(`Resi ${m[1]} ikut dipasang. ${AA_OUT(r)}`); } catch (e) { toast(`Link disimpan, resi ${m[1]} belum terpasang: ${e.message}`); }
+  reload();
+}
 function ExtRow({ o, save, toast, reload, act, org, checked, onCheck }) {
   const [v, setV] = useState(o.link), llmLive = o.llm && !["CANCELED", "REJECTED", "EXPIRED"].includes(o.llm.status);
   return (<li>{onCheck ? <input type="checkbox" className="ext-chk" checked={checked} onChange={onCheck} aria-label={`Gabungkan ${o.recipient} ke 1 driver Lalamove`} /> : <span className="num" style={{ background: "var(--ext)" }}>↗</span>}<div><div className="addr">{o.recipient}</div><div className="meta">{o.address}</div>
     {o.via === "lalamove" ? !llmLive && <LinkLlm o={o} toast={toast} reload={reload} save={save} /> : <div className="row" style={{ marginTop: 6 }}><Pill s="pihak3">{VIA[o.via]}</Pill><input type="url" aria-label={`Link tracking ${o.code}`} placeholder={`Tempel link tracking ${VIA[o.via]}`} value={v} onChange={e => setV(e.target.value)} style={{ flex: 1, minWidth: 140 }} />
-      <button className="btn ghost" onClick={() => v && !/^https:\/\/\S+$/.test(v.trim()) ? toast("Link harus diawali https://") : save(o, { ext_link: v.trim() || null }, v.trim() ? "Link tracking disimpan" : "Link dihapus")}>Simpan</button></div>}
+      <button className="btn ghost" onClick={() => saveLink(o, v, save, toast, reload)}>Simpan</button></div>}
     {!o.llm && !["jalan", "sampai", "gagal"].includes(o.ship) && <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => act.edit(o)}>Edit pesanan</button>}
     {isAA(o.via) && <AwbBox o={o} toast={toast} reload={reload} />}
     {o.via === "lalamove" && <LalamoveBox o={o} toast={toast} reload={reload} org={org} act={act} />}</div><span /></li>);

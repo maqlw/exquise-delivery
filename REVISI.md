@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v074** | 17/12/2026 | AnterAja: kalau admin menempel link dashboard AnterAja (`bisnis.anteraja.id/order-details/<resi>`) di kolom link tracking, nomor resinya ikut dipasang otomatis, jadi statusnya bisa ikut diperbarui sistem. Sebelumnya hanya linknya yang tersimpan dan status tetap manual. |
 | **v073** | 17/12/2026 | AnterAja: resi menempel otomatis. Kalau tim AnterAja mengisi booking ID `EXQU-<kode GD>` (mis. `EXQU-GD202612160005`), webhook pertama untuk resi itu langsung memasangkannya ke pesanan GD tersebut, tanpa tempel manual. Hanya untuk pesanan yang belum punya resi; kalau kode tidak ketemu, admin tetap bisa tempel manual. |
 | **v072** | 17/12/2026 | Webhook AnterAja pakai domain sendiri: `https://delivery.exquiseasia.group/anteraja/webhook` (file `anteraja-hook.php` di Hostinger meneruskan kiriman + kunci `x-api-key` ke fungsi server `anteraja`). Alamat Supabase lama tetap jalan. |
 | **v071** | 16/12/2026 | AnterAja webhook: AnterAja bisa mengirim kabar status langsung ke sistem (`…/functions/v1/anteraja?hook=1`, kunci statis di header `x-api-key`, disimpan di `app_secrets.anteraja_hook_key`). Status jadi berubah seketika; pengecekan tiap 10 menit tetap jalan sebagai cadangan. Tes SIT: resi tes berubah jadi Sampai dengan nama penerima terisi. |
