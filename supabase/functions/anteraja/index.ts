@@ -47,6 +47,17 @@ async function syncOne(db: any, o: any) {
   return { found: true, code: +last.tracking_code, msg: msg(last), status, wa };
 }
 
+// Resi baru dari webhook: booking_id "EXQU-<kode GD>" (diisi tim AnterAja) -> resi dipasang otomatis ke pesanan itu, hanya kalau pesanan belum punya resi.
+async function byBooking(db: any, p: any) {
+  const w = awbOf(p.waybill), raw = String(p.booking_id ?? "").trim().toUpperCase().replace(/^EXQU-?/, "");
+  if (!raw || !/^[A-Z0-9-]{8,25}$/.test(w)) return null;
+  const c = [...new Set([raw, raw.replace(/-/g, "")])].map(x => `"${x.replace(/"/g, "")}"`).join(",");
+  const { data } = await db.from("orders").select("*").or(`code.in.(${c}),gd.in.(${c})`).is("ext_awb", null).limit(2);
+  if (data?.length !== 1) return null; // tidak ketemu / ambigu: biarkan, admin bisa tempel manual
+  const { error } = await db.from("orders").update({ ext_awb: w }).eq("id", data[0].id).is("ext_awb", null);
+  return error ? null : { ...data[0], ext_awb: w };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const db = createClient(URL_, SERVICE), p = await req.json().catch(() => ({}));
@@ -55,7 +66,7 @@ Deno.serve(async (req) => {
       const { data: k } = await db.from("app_secrets").select("value").eq("key", "anteraja_hook_key").maybeSingle();
       const got = (req.headers.get("x-api-key") || req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
       if (!k?.value || got !== k.value) return json({ status: 401, info: "Unauthorized", content: {} }, 401);
-      const { data: o } = await db.from("orders").select("*").eq("ext_awb", awbOf(p.waybill)).maybeSingle();
+      const o = (await db.from("orders").select("*").eq("ext_awb", awbOf(p.waybill)).maybeSingle()).data || await byBooking(db, p);
       if (o) await syncOne(db, o).catch(e => console.error("hook gagal", o.ext_awb, String(e))); // gagal di sini disusul poll 10 menit
       return json({ status: 200, info: "OK", content: {} });
     }
