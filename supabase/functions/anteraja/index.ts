@@ -76,6 +76,25 @@ async function grabPod(db: any, o: any, url: string) {
   } catch { return null; }
 }
 
+// Resi dari webhook yang belum ketemu pesanannya (pesanan belum di-upload / nomor beda): dicoba sambungkan lagi.
+// Dipanggil poll 10 menit & saat admin membuka Dispatch. WA tetap ikut aturan 12 jam di syncOne.
+const OPEN = ["draft", "siap", "jalan"];
+async function matchHooks(db: any, sync: boolean) {
+  const since = new Date(Date.now() - 14 * 864e5).toISOString();
+  const { data: hs } = await db.from("anteraja_hooks").select("waybill, booking_id, body").is("order_id", null).is("dismissed_at", null).not("waybill", "is", null).gte("received_at", since).order("id", { ascending: false }).limit(300);
+  const by = new Map<string, any[]>(); for (const h of hs || []) by.set(h.waybill, [...(by.get(h.waybill) || []), h]);
+  let linked = 0;
+  for (const [w, list] of by) {
+    const o = (await db.from("orders").select("*").eq("ext_awb", w).maybeSingle()).data || await byBooking(db, list.find(h => h.booking_id) || list[0]);
+    if (!o) continue;
+    await db.from("anteraja_hooks").update({ order_id: o.id }).eq("waybill", w).is("order_id", null); linked++;
+    if (sync && OPEN.includes(o.status)) await syncOne(db, o).catch(e => console.error("sambung gagal", w, String(e)));
+    const pod = list.map(h => podUrl(h.body)).find(Boolean);
+    if (pod && !o.proof_path) await grabPod(db, o, pod);
+  }
+  return linked;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const db = createClient(URL_, SERVICE), p = await req.json().catch(() => ({}));
@@ -94,7 +113,8 @@ Deno.serve(async (req) => {
     if (p.action === "poll") { // pg_cron tiap 10 menit; yang paling lama tidak dicek didahulukan
       const { data: k } = await db.from("app_secrets").select("value").eq("key", "cron_key").maybeSingle();
       if (!k?.value || req.headers.get("x-cron-key") !== k.value) return json({ error: "forbidden" }, 403);
-      const { data: os } = await db.from("orders").select("*").not("ext_awb", "is", null).in("status", ["draft", "siap", "jalan"]).order("ext_checked_at", { ascending: true, nullsFirst: true }).limit(120);
+      await matchHooks(db, false).catch(e => console.error("matchHooks", String(e))); // yang baru tersambung ikut dicek di bawah (ext_checked_at kosong = duluan)
+      const { data: os } = await db.from("orders").select("*").not("ext_awb", "is", null).in("status", OPEN).order("ext_checked_at", { ascending: true, nullsFirst: true }).limit(120);
       let ok = 0, fail = 0;
       for (let i = 0; i < (os || []).length; i += 8) await Promise.all(os!.slice(i, i + 8).map((o: any) => syncOne(db, o).then(() => ok++, e => { fail++; console.error("poll gagal", o.ext_awb, String(e)); })));
       return json({ ok, fail });
@@ -111,6 +131,15 @@ Deno.serve(async (req) => {
       }
       return json({ saved: n, missing, bad });
     }
+    if (p.action === "pending") { // daftar "Resi AnterAja belum nyambung" di Dispatch
+      const linked = await matchHooks(db, true);
+      const { data: hs } = await db.from("anteraja_hooks").select("waybill, booking_id, tracking_code, received_at, body").is("order_id", null).is("dismissed_at", null).not("waybill", "is", null)
+        .gte("received_at", new Date(Date.now() - 14 * 864e5).toISOString()).order("id", { ascending: false }).limit(300);
+      const m = new Map<string, any>();
+      for (const h of hs || []) if (!m.has(h.waybill)) m.set(h.waybill, { waybill: h.waybill, booking_id: hs!.find(x => x.waybill === h.waybill && x.booking_id)?.booking_id ?? null, code: h.tracking_code, msg: note(h.body?.message?.id ?? h.body?.message), at: h.received_at });
+      return json({ linked, list: [...m.values()] });
+    }
+    if (p.action === "dismiss") { const w = awbOf(p.waybill); await db.from("anteraja_hooks").update({ dismissed_at: new Date().toISOString() }).eq("waybill", w).is("order_id", null); return json({ ok: true }); }
     const { data: o } = await db.from("orders").select("*").eq("id", p.order_id).maybeSingle();
     if (!o) return json({ error: "Pesanan tidak ditemukan" }, 404);
     if (p.action === "unlink") { await db.from("orders").update({ ext_awb: null, ext_code: null, ext_msg: null, ext_checked_at: null }).eq("id", o.id); return json({ ok: true }); }

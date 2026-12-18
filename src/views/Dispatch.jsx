@@ -121,6 +121,7 @@ export default function Dispatch({ orders, origins, couriers, settings, P, date,
       <section className="panel"><h2>Pihak ketiga · {ext.length}{ext.length > 0 && <span className="meta"> · {ext.filter(o => !fin(o)).length} belum selesai</span>}</h2><p className="note">Lalamove: pesan langsung dari sini supaya status, foto bukti & WhatsApp otomatis. Centang 2 pesanan Lalamove atau lebih dari outlet yang sama untuk <b>1 driver banyak alamat</b>. GoSend/Grab: pesan di aplikasinya lalu tempel link tracking.</p>
         {ext.length > 0 && <div className="seg" role="group" aria-label="Saring penyedia" style={{ margin: "10px 0", flexWrap: "wrap" }}>
           {["", ...vias].map(k => <button type="button" key={k || "all"} aria-pressed={vfOn === k} onClick={() => { setVf(k); setPg(0); }}>{k ? VIA[k] || k : "Semua"} <small>{k ? ext.filter(o => o.via === k).length : ext.length}</small></button>)}</div>}
+        <AwbPending toast={toast} reload={reload} />
         {isAA(vfOn) && <AwbBulk toast={toast} reload={reload} />}
         {sel.size >= 2 && <LalamoveMulti list={ext.filter(o => sel.has(o.id))} origins={origins} toast={toast} reload={reload} done={() => setSel(new Set())} />}
         {ext.length ? <><ol className="stops">{extHit.slice(p * PER, p * PER + PER).map(o => <ExtRow key={o.id} o={o} save={save} toast={toast} reload={reload} act={act} org={origins[o.origin]}
@@ -249,6 +250,28 @@ function AwbBulk({ toast, reload }) {
     <textarea aria-label="Daftar kode pesanan dan nomor resi" rows={5} value={t} onChange={e => setT(e.target.value)} style={{ width: "100%" }} placeholder={"GD202612160001\t10001234567890\nGD202612160002\t10001234567891"} />
     <div className="row" style={{ marginTop: 6 }}><button className="btn primary" disabled={busy || !pairs.length} onClick={go}>{busy ? "Menyimpan…" : `Simpan ${pairs.length} resi`}</button></div>
     {res && (res.missing.length > 0 || res.bad.length > 0) && <div className="banner warn" style={{ marginTop: 8 }}>{res.missing.length > 0 && <>Kode pesanan tidak ditemukan: {res.missing.join(", ")}. </>}{res.bad.length > 0 && <>Baris bermasalah: {res.bad.join(", ")}.</>}</div>}</details>);
+}
+
+// Resi yang dikirim AnterAja (webhook) tapi belum ketemu pesanannya. Membuka daftar ini sekaligus mencoba menyambungkan lagi.
+export function AwbPending({ toast, reload }) {
+  const [list, setList] = useState([]), [busy, setBusy] = useState(false);
+  async function load(manual) {
+    setBusy(true);
+    try { const r = await anteraja("pending"); setList(r.list || []); if (r.linked) { toast(`${r.linked} resi AnterAja tersambung otomatis`); reload(); } else if (manual) toast(r.list?.length ? "Masih belum ketemu pesanannya" : "Semua resi sudah tersambung"); }
+    catch (e) { if (manual) toast("Gagal: " + e.message); }
+    setBusy(false);
+  }
+  useEffect(() => { load(false); }, []);
+  async function hide(w) { try { await anteraja("dismiss", { waybill: w }); setList(l => l.filter(x => x.waybill !== w)); toast(`Resi ${w} disembunyikan`); } catch (e) { toast("Gagal: " + e.message); } }
+  if (!list.length) return null;
+  return (<div className="banner warn" style={{ margin: "10px 0", display: "block" }}>
+    <b>Resi AnterAja belum nyambung · {list.length}</b>
+    <p className="note" style={{ margin: "4px 0 8px" }}>AnterAja sudah mengirim resi ini, tapi kode pesanannya belum ada di sistem. Upload pesanannya (resi nyambung sendiri) atau tempel resinya di pesanan yang benar.</p>
+    <ul style={{ margin: 0, paddingLeft: 18 }}>{list.map(x => <li key={x.waybill} style={{ marginBottom: 4 }}>
+      <span className="mono">{x.waybill}</span> · {x.booking_id ? <b>{x.booking_id}</b> : "tanpa kode"} · <span className="meta">{x.msg || `status ${x.code ?? "-"}`} · {new Date(x.at).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+      {" "}<button type="button" className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(x.waybill).then(() => toast("Resi disalin"), () => toast(x.waybill))}>Salin resi</button>
+      {" "}<button type="button" className="btn ghost sm" onClick={() => confirm(`Sembunyikan resi ${x.waybill} dari daftar ini? (mis. resi uji / bukan pesanan Exquise)`) && hide(x.waybill)}>Sembunyikan</button></li>)}</ul>
+    <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => load(true)}>{busy ? "Mencocokkan…" : "Cocokkan ulang"}</button></div>);
 }
 
 // 1 driver Lalamove ke banyak alamat: Lalamove menyusun urutan searah (isRouteOptimized), satu ongkir total.
