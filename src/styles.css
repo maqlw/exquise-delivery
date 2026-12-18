@@ -544,3 +544,10 @@ ol.stops li:first-child{border-top:0}
 .xview{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .xtable{border-collapse:collapse;font-size:12px}.xtable td{border:1px solid var(--line);padding:4px 6px;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis}
 .ltable tbody tr{cursor:pointer}.ltable tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* Pengaturan: kotak bisa dilipat */
+.panel.fold:not(.open){padding-block:4px}
+.fold-h{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;padding:12px 0;font:inherit;border-radius:10px}
+.fold-h:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fold-h .chev{flex:none;width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-3px);transition:transform .25s;opacity:.6}
+.panel.fold.open .fold-h .chev{transform:rotate(225deg) translateY(-3px)}
+.panel.fold h2{margin:0}

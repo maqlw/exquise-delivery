@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v077** | 18/12/2026 | Pengaturan: saklar baru "Kirim WhatsApp otomatis" (WA ke pengirim & WA ke penerima, default ON). Kalau OFF, peran itu tidak dikirimi WA apa pun (kurir, Lalamove, AnterAja). Setiap kategori Pengaturan sekarang bisa dibuka/tutup (tertutup dulu, posisi diingat di browser). |
 | **v076** | 18/12/2026 | AnterAja: foto bukti terima (POD) dari webhook diunduh ke penyimpanan kita dan tampil sebagai "Foto penerima" di halaman lacak (link POD AnterAja hangus 7 hari). Berlaku juga untuk pesanan yang sudah ditandai Sampai manual, tanpa WA. Isi setiap webhook dicatat di tabel `anteraja_hooks`. |
 | **v075** | 17/12/2026 | Tempel resi AnterAja massal lebih longgar: urutan kode GD dan resi bebas, boleh dipisah `|`, dan boleh menempel link dashboard AnterAja (resinya diambil dari link). Contoh `11004830983115 | GD202612140069`. |
 | **v074** | 17/12/2026 | AnterAja: kalau admin menempel link dashboard AnterAja (`bisnis.anteraja.id/order-details/<resi>`) di kolom link tracking, nomor resinya ikut dipasang otomatis, jadi statusnya bisa ikut diperbarui sistem. Sebelumnya hanya linknya yang tersimpan dan status tetap manual. |

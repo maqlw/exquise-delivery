@@ -56,12 +56,17 @@ Deno.serve(async (req) => {
   const claim = async (col: string) => !!(await admin.from("order_groups").update({ [col]: new Date().toISOString() }).eq("id", group.id).is(col, null).select("id")).data?.length;
   const gfill = (k: string) => { const gv: Record<string, string> = { ...vars, jumlah: String(sib.length), sampai: String(sib.filter(x => x.status === "sampai").length), gagal: String(sib.filter(x => x.status === "gagal").length), link: `${SITE}/g/${group.token}` };
     return tpl(k).replace(/\{(\w+)\}/g, (m, v) => gv[v] ?? m); };
+  // Saklar per peran (Pengaturan "WA ke pengirim/penerima"), default ON. OFF = peran itu tidak dikirimi apa pun; klaim grup tidak dipakai.
+  const { data: rs } = await admin.from("settings").select("value").eq("key", "wa_roles").maybeSingle();
+  const on = { pemesan: rs?.value?.pemesan !== false, penerima: rs?.value?.penerima !== false };
   const msgs: { role: string; phone: string | null; text: string; col?: string; at?: string }[] = [];
   if (kind === "kirim") {
-    if (!group) msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill("kirim_pemesan") });
-    else if (await claim("started_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_mulai"), col: "started_sent_at" });
-    msgs.push({ role: "penerima", phone: o.recipient_phone, text: fill("kirim_penerima") });
-  } else {
+    if (on.pemesan) {
+      if (!group) msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill("kirim_pemesan") });
+      else if (await claim("started_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_mulai"), col: "started_sent_at" });
+    }
+    if (on.penerima) msgs.push({ role: "penerima", phone: o.recipient_phone, text: fill("kirim_penerima") });
+  } else if (on.pemesan) {
     if (!group || kind === "gagal") msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill(kind === "sampai" ? "sampai_pemesan" : "gagal_pemesan") });
     if (group && sib.every(x => ["sampai", "gagal"].includes(x.status)) && await claim("done_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_selesai"), col: "done_sent_at" });
   }
@@ -90,7 +95,7 @@ Deno.serve(async (req) => {
   // Jeda antar WhatsApp (Pengaturan, default 30 dtk): pesan beruntun dijadwalkan lewat parameter schedule Fonnte, bukan dikirim sekaligus.
   const { data: gp } = await admin.from("settings").select("value").eq("key", "wa_gap").maybeSingle();
   const gap = Math.max(0, Math.min(600, Number(gp?.value?.sec ?? 30)));
-  const results = [];
+  const results: any[] = (["pemesan", "penerima"] as const).filter(r => !on[r] && (r === "pemesan" || kind === "kirim")).map(role => ({ role, sent: false, reason: "dimatikan di Pengaturan" }));
   for (const m of msgs) {
     if (!m.phone) { results.push({ role: m.role, sent: false, reason: "tanpa No HP" }); continue; }
     if (/^62[2-7]/.test(m.phone)) { results.push({ role: m.role, sent: false, reason: "telepon rumah/kantor, bukan WhatsApp" }); continue; }

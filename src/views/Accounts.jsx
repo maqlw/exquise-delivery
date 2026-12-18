@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Field, Pill } from "../components/ui.jsx";
+import { Field, Pill, Panel } from "../components/ui.jsx";
 import { sb, staffApi } from "../lib/api.js";
 
 export const ROLE = { pemilik: "Pemilik", admin: "Admin", cs: "CS (lihat saja)" };
@@ -36,7 +36,7 @@ export default function Accounts({ me, toast }) {
   useEffect(() => { load(); }, []);
   const run = async (label, fn) => { setBusy(label); try { await fn(); await load(); } catch (e) { toast(e.message); } setBusy(""); };
   const owner = me.role === "pemilik", roles = owner ? ["pemilik", "admin", "cs"] : ["admin", "cs"], canEdit = a => owner || a.role !== "pemilik";
-  return (<section className="panel"><h2>Akun</h2>
+  return (<Panel title="Akun">
     <p className="note">Pemilik: semua akses. Admin: semua kecuali token WhatsApp. CS: hanya melihat & melacak. Akun baru dapat <b>password sementara</b> yang wajib diganti saat login pertama. Akun kurir dibuat di menu Kurir.</p>
     {pw && <div className="banner ok" role="status"><b>Password sementara {pw.email}:</b> <code className="mono" style={{ fontSize: 16 }}>{pw.password}</code>
       <div className="row" style={{ marginTop: 6 }}><button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(`Login: ${location.origin}\nEmail: ${pw.email}\nPassword sementara: ${pw.password}`); toast("Info login disalin"); }}>Salin info login</button>
@@ -58,5 +58,5 @@ export default function Accounts({ me, toast }) {
     <button className="btn primary" disabled={!!busy || !add.name.trim() || !add.email.trim()} onClick={() => run("add", async () => { const r = await staffApi("create", add); setPw(r); setAdd({ name: "", email: "", role: "admin" }); toast("Akun dibuat"); })}>{busy === "add" ? "Membuat…" : "Buat akun"}</button>
     <h3 style={{ marginTop: 20 }}>Ganti password saya</h3>
     <ChangePassword toast={toast} />
-  </section>);
+  </Panel>);
 }

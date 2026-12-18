@@ -66,3 +66,13 @@ export function GlassSeg({ items, value, onChange, label }) {
     {pill && <span ref={pillRef} className="glass-pill" aria-hidden="true" style={{ transform: `translate(${pill.x}px, ${pill.y}px)`, width: pill.w, height: pill.h }} />}
     {items.map(([k, t]) => <button key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{t}</button>)}</div>);
 }
+
+// Kotak pengaturan yang bisa dilipat: judul jadi tombol, isi muncul kalau dibuka. Posisi buka/tutup diingat per browser.
+export function Panel({ title, children }) {
+  const key = "fold:" + title;
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  const flip = () => { setOpen(!open); try { localStorage.setItem(key, open ? "0" : "1"); } catch { /* abaikan */ } };
+  return (<section className={"panel fold" + (open ? " open" : "")}>
+    <h2><button type="button" className="fold-h" aria-expanded={open} onClick={flip}>{title}<span className="chev" aria-hidden="true" /></button></h2>
+    {open && children}</section>);
+}

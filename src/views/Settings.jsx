@@ -1,6 +1,6 @@
 import Accounts from "./Accounts.jsx";
 import { useEffect, useState } from "react";
-import { Field } from "../components/ui.jsx";
+import { Field, Panel } from "../components/ui.jsx";
 import { AreaPicker } from "../components/AreaPicker.jsx";
 import { sb, TRACK, saveSetting, updateOrder, toDb, fonnteApi } from "../lib/api.js";
 import { TUNE, BATCH, recompute, normPhone, VIA, BUILTIN_VIA, viaKey } from "../lib/logic.js";
@@ -25,7 +25,8 @@ export default function Settings({ origins, settings, orders, reload, toast, wa,
       <Accounts me={me} toast={toast} />
       <InternalLink toast={toast} />
       {me.role === "pemilik" ? <Gateway wa={wa} setWa={setWa} reloadWa={reloadWa} min={settings.wa_alert?.min_quota ?? 100} auto={settings.wa_auto_switch?.on !== false} rotate={settings.wa_rotate?.days || 0} reload={reload} toast={toast} />
-        : <section className="panel"><h2>WhatsApp Gateway</h2><p className="note">Ganti token & sambung ulang WhatsApp hanya bisa oleh Pemilik. Status kuota tetap terlihat di Dashboard.</p></section>}
+        : <Panel title="WhatsApp Gateway"><p className="note">Ganti token & sambung ulang WhatsApp hanya bisa oleh Pemilik. Status kuota tetap terlihat di Dashboard.</p></Panel>}
+      <WaRoles value={settings.wa_roles} reload={reload} toast={toast} />
       <Origins key={Object.keys(origins).join()} origins={origins} reload={reload} toast={toast} />
       <Templates value={settings.wa_templates || {}} reload={reload} toast={toast} />
       <Tuning value={settings.tuning || TUNE} reload={reload} toast={toast} />
@@ -64,7 +65,7 @@ function Origins({ origins, reload, toast }) {
     if (error) return toast(/foreign key/i.test(error.message) ? `${r.short} masih dipakai kurir, pesanan, atau rute. Pindahkan dulu kurirnya, atau biarkan saja.` : "Gagal: " + error.message);
     toast(`${r.short} dihapus`); reload();
   }
-  return (<section className="panel"><h2>Lokasi asal</h2>
+  return (<Panel title="Lokasi asal">
     <p className="note">Koordinat: di Google Maps, klik kanan titik lokasi lalu klik angka koordinat paling atas untuk menyalin, kemudian tempel di sini.</p>
     {rows.map((r, i) => <div className="form" key={r.id} style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
       <Field id={`o-name-${i}`} label={`Nama lengkap · kode ${r.id}`}><input id={`o-name-${i}`} value={r.name} onChange={set(i, "name")} /></Field>
@@ -79,7 +80,7 @@ function Origins({ origins, reload, toast }) {
       <Field id="o-add-name" label="Nama lengkap"><input id="o-add-name" value={add.name} onChange={e => setAdd({ ...add, name: e.target.value })} placeholder="Outlet Kelapa Gading" /></Field>
       <Field id="o-add-short" label="Nama singkat"><input id="o-add-short" value={add.short} onChange={e => setAdd({ ...add, short: e.target.value })} placeholder="Kelapa Gading" /></Field>
       <Field id="o-add-ll" full label="Koordinat (lat, lng)"><input id="o-add-ll" value={add.ll} onChange={e => setAdd({ ...add, ll: e.target.value })} placeholder="-6.1580, 106.9050" inputMode="decimal" /></Field></div>
-    <button className="btn ok" onClick={create}>+ Tambah lokasi</button></section>);
+    <button className="btn ok" onClick={create}>+ Tambah lokasi</button></Panel>);
 }
 
 function Templates({ value, reload, toast }) {
@@ -88,13 +89,13 @@ function Templates({ value, reload, toast }) {
     if (TPL.some(([k]) => !String(t[k] || "").trim())) return toast("Semua template wajib diisi");
     try { await saveSetting("wa_templates", t); toast("Template WhatsApp disimpan"); reload(); } catch (e) { toast("Gagal: " + e.message); }
   }
-  return (<section className="panel"><h2>Kata-kata WhatsApp</h2>
+  return (<Panel title="Kata-kata WhatsApp">
     <p className="note">Kata dalam kurung kurawal diganti otomatis: {Object.keys(VARS).map(k => <code key={k} style={{ marginRight: 6 }}>{`{${k}}`}</code>)}</p>
     {TPL.map(([k, title, hint]) => <div key={k} className="tplrow">
       <div><label className="lbl" htmlFor={`t-${k}`}>{title}</label><p className="note">{hint}</p>
         <textarea id={`t-${k}`} rows="5" value={t[k] || ""} onChange={e => setT({ ...t, [k]: e.target.value })} style={{ width: "100%" }} /></div>
       <div className="wa"><div className="bubble"><div className="to">Contoh</div>{fill(t[k] || "")}</div></div></div>)}
-    <button className="btn primary" onClick={save}>Simpan template</button></section>);
+    <button className="btn primary" onClick={save}>Simpan template</button></Panel>);
 }
 
 function Tuning({ value, reload, toast }) {
@@ -104,12 +105,12 @@ function Tuning({ value, reload, toast }) {
     if (sp.some(x => !(x >= 5 && x <= 60)) || !(+v.stop >= 1 && +v.stop <= 60)) return toast("Kecepatan 5–60 km/jam, waktu berhenti 1–60 menit");
     try { await saveSetting("tuning", { speed: { 1: sp[0], 2: sp[1], 3: sp[2] }, stop: +v.stop }); toast("Perkiraan waktu tempuh disimpan"); reload(); } catch (e) { toast("Gagal: " + e.message); }
   }
-  return (<section className="panel"><h2>Perkiraan waktu tempuh</h2>
+  return (<Panel title="Perkiraan waktu tempuh">
     <p className="note">Jarak dihitung dari garis lurus × 1,35 (perkiraan jalan berbelok), dibagi kecepatan rata-rata, ditambah waktu berhenti di tiap alamat. Kalau di lapangan sering telat, turunkan kecepatan atau naikkan waktu berhenti.</p>
     <div className="form">
       {[1, 2, 3].map(b => <Field key={b} id={`sp-${b}`} label={`Kecepatan Batch ${b} (${BATCH[b].label}), km/jam`}><input id={`sp-${b}`} type="number" min="5" max="60" value={v.speed[b]} onChange={e => setV({ ...v, speed: { ...v.speed, [b]: e.target.value } })} /></Field>)}
       <Field id="stop" label="Waktu berhenti per alamat (menit)"><input id="stop" type="number" min="1" max="60" value={v.stop} onChange={e => setV({ ...v, stop: e.target.value })} /></Field></div>
-    <button className="btn primary" onClick={save}>Simpan</button></section>);
+    <button className="btn primary" onClick={save}>Simpan</button></Panel>);
 }
 
 function Gateway({ wa, setWa, reloadWa, min, auto, rotate, reload, toast }) {
@@ -127,7 +128,7 @@ function Gateway({ wa, setWa, reloadWa, min, auto, rotate, reload, toast }) {
   const save = () => run("save", async () => { const r = await fonnteApi("save", { token: tok }); setWa({ ...r, backups: wa?.backups }); setTok(""); toast(`Token baru tersimpan. Terhubung ke ${r.device || "perangkat WhatsApp"}.`); });
   const connect = () => run("qr", async () => { setRes(null); const r = await fonnteApi("qr", { type: mode, whatsapp: num }); setRes(r); if (!r.ok && !r.image && !r.code) toast(r.reason || "Tidak ada QR/kode. Mungkin perangkat sudah terhubung."); });
   const saveLim = () => run("lim", async () => { if (!(+lim >= 0)) throw new Error("Isi angka"); await saveSetting("wa_alert", { min_quota: +lim }); toast("Batas peringatan kuota disimpan"); reload(); });
-  return (<section className="panel"><h2>WhatsApp Gateway</h2>
+  return (<Panel title="WhatsApp Gateway">
     <div className="wa-set">
       <div><span className="lbl">Status</span><div className="addr"><span className={`wa-dot ${wa?.ok && wa.connected ? "on" : "off"}`} aria-hidden="true" /> {!wa ? "Memuat…" : !wa.ok ? (wa.reason || "Bermasalah") : wa.connected ? "Terhubung" : "Terputus"}</div></div>
       <div><span className="lbl">Nomor WhatsApp</span><div className="addr">{wa?.device || "–"}{wa?.name ? <span className="meta"> · {wa.name}</span> : ""}</div></div>
@@ -169,7 +170,7 @@ function Gateway({ wa, setWa, reloadWa, min, auto, rotate, reload, toast }) {
     <h3 style={{ marginTop: 16 }}>Peringatan kuota</h3>
     <div className="row"><Field id="wa-min" label="Peringatkan kalau kuota di bawah (pesan)"><input id="wa-min" type="number" min="0" value={lim} onChange={e => setLim(e.target.value)} /></Field>
       <button className="btn primary" style={{ alignSelf: "flex-end" }} disabled={busy === "lim"} onClick={saveLim}>Simpan</button></div>
-    <p className="note">Peringatan juga muncul kalau WhatsApp terputus atau paket kedaluwarsa dalam 3 hari.</p></section>);
+    <p className="note">Peringatan juga muncul kalau WhatsApp terputus atau paket kedaluwarsa dalam 3 hari.</p></Panel>);
 }
 
 function WaGap({ value, reload, toast }) {
@@ -178,10 +179,10 @@ function WaGap({ value, reload, toast }) {
     if (!(+v >= 0 && +v <= 600)) return toast("Isi angka 0 sampai 600 detik");
     try { await saveSetting("wa_gap", { sec: +v }); toast("Jeda WhatsApp disimpan"); reload(); } catch (e) { toast("Gagal: " + e.message); }
   }
-  return (<section className="panel"><h2>Jeda antar WhatsApp</h2>
+  return (<Panel title="Jeda antar WhatsApp">
     <p className="note">WhatsApp tidak dikirim sekaligus. Pesan pertama langsung terkirim, pesan berikutnya antre dengan jarak sebanyak ini (ditambah acak sampai 50%) supaya nomor tidak diblokir. Contoh 30 detik: 100 pesan selesai ± 1 jam. Isi 0 untuk mematikan jeda (tidak disarankan).</p>
     <div className="row"><Field id="wa-gap" label="Jeda (detik)"><input id="wa-gap" type="number" min="0" max="600" value={v} onChange={e => setV(e.target.value)} /></Field>
-      <button className="btn primary" style={{ alignSelf: "flex-end" }} onClick={save}>Simpan</button></div></section>);
+      <button className="btn primary" style={{ alignSelf: "flex-end" }} onClick={save}>Simpan</button></div></Panel>);
 }
 
 function GroupMin({ value, reload, toast }) {
@@ -190,10 +191,10 @@ function GroupMin({ value, reload, toast }) {
     if (!(+v >= 2 && +v <= 100)) return toast("Isi angka 2 sampai 100");
     try { await saveSetting("group_wa", { min: +v }); toast("Batas pesanan grup disimpan"); reload(); } catch (e) { toast("Gagal: " + e.message); }
   }
-  return (<section className="panel"><h2>Pesanan grup (1 pemesan, banyak penerima)</h2>
+  return (<Panel title="Pesanan grup (1 pemesan, banyak penerima)">
     <p className="note">Kalau 1 No HP pemesan punya sebanyak ini penerima atau lebih di tanggal kirim yang sama, pemesan cukup dapat 2 WhatsApp: saat kiriman pertama berangkat & saat semua selesai, dengan 1 link untuk memantau semua penerima. Penerima tetap dapat WhatsApp masing-masing. Gagal kirim tetap langsung dikabarkan.</p>
     <div className="row"><Field id="grp-min" label="Minimal jumlah penerima"><input id="grp-min" type="number" min="2" max="100" value={v} onChange={e => setV(e.target.value)} /></Field>
-      <button className="btn primary" style={{ alignSelf: "flex-end" }} onClick={save}>Simpan</button></div></section>);
+      <button className="btn primary" style={{ alignSelf: "flex-end" }} onClick={save}>Simpan</button></div></Panel>);
 }
 
 // Link pantau internal: lihat status & posisi pesanan tanpa login. Token acak, bisa diganti/dimatikan kapan saja.
@@ -206,12 +207,28 @@ function InternalLink({ toast }) {
   }
   useEffect(() => { run("get"); }, []);
   const url = t ? `${TRACK}/p/${t}` : null;
-  return (<section className="panel"><h2>Link pantau internal</h2>
+  return (<Panel title="Link pantau internal">
     <p className="note">Untuk tim internal melihat status & posisi pesanan <b>tanpa login</b> (hanya lihat, No HP pelanggan disamarkan). Siapa pun yang memegang link ini bisa membukanya, jadi bagikan hanya ke tim. Kalau bocor, klik <b>Buat link baru</b>: link lama langsung tidak berlaku.</p>
     {t === undefined ? <p className="note">Memuat…</p> : url ? <div className="linkbox"><code>{url}</code><button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(url).then(() => toast("Link disalin"), () => toast("Salin manual: " + url))}>Salin link</button></div>
       : <p className="note">Belum ada link aktif.</p>}
     <div className="row" style={{ marginTop: 8 }}><button className="btn primary sm" disabled={busy} onClick={() => (!t || confirm("Buat link baru? Link lama langsung tidak berlaku.")) && run("new")}>{t ? "Buat link baru" : "Buat link"}</button>
-      {t && <button className="btn ghost sm danger" disabled={busy} onClick={() => confirm("Matikan link pantau? Tim tidak bisa membukanya sampai dibuat link baru.") && run("off")}>Matikan</button>}</div></section>);
+      {t && <button className="btn ghost sm danger" disabled={busy} onClick={() => confirm("Matikan link pantau? Tim tidak bisa membukanya sampai dibuat link baru.") && run("off")}>Matikan</button>}</div></Panel>);
+}
+
+// Saklar WA per peran. Default ON. OFF = peran itu tidak dikirimi WA sama sekali (kurir, Lalamove, AnterAja, upload foto).
+function WaRoles({ value, reload, toast }) {
+  const [v, setV] = useState({ pemesan: value?.pemesan !== false, penerima: value?.penerima !== false }), [busy, setBusy] = useState(false);
+  async function flip(r, label) {
+    const next = { ...v, [r]: !v[r] }; setBusy(true);
+    try { await saveSetting("wa_roles", next); setV(next); toast(`WA ke ${label}: ${next[r] ? "ON" : "OFF"}`); reload(); } catch (e) { toast("Gagal: " + e.message); }
+    setBusy(false);
+  }
+  const ROWS = [["pemesan", "pengirim (pemesan)", "WA saat dikirim, sampai, gagal, dan WA grup."], ["penerima", "penerima", "WA \"kiriman sedang dalam perjalanan\" ke No HP penerima."]];
+  return (<section className="panel"><h2>Kirim WhatsApp otomatis</h2>
+    {ROWS.map(([r, l, n]) => <div className="row between" key={r} style={{ flexWrap: "nowrap", gap: 16 }}>
+      <div><b>WA ke {l}</b><p className="note">{v[r] ? "ON: " + n : `OFF: ${l} tidak dikirimi WA apa pun. Link lacak tetap bisa dibagikan manual.`}</p></div>
+      <button className="switch" role="switch" aria-checked={v[r]} aria-label={"WA ke " + l} disabled={busy} onClick={() => flip(r, l)}><span /></button></div>)}
+  </section>);
 }
 
 function Toggle({ title, note, value, save, reload, toast }) {
@@ -236,7 +253,7 @@ function Aliases({ value, orders, reload, toast }) {
       toast(msg + (n ? ` · ${n} alamat sekarang ketemu di peta` : "")); if (n) reload();
     } catch (e) { toast("Gagal: " + e.message); }
   }
-  return (<section className="panel"><h2>Alamat dikenal</h2>
+  return (<Panel title="Alamat dikenal">
     <p className="note">Untuk tempat langganan yang alamatnya tidak menyebut kelurahan atau kode pos, mis. "BRI KCK" atau "Menara Brilian". Kalau kata kunci ada di alamat, titik peta memakai kelurahan yang dipilih.</p>
     {list.length > 0 && <ul className="hist">{list.map((x, i) => <li key={i} className="row between"><div><b>{x.k}</b><div className="meta">→ {x.area}</div></div>
       <button className="btn ghost sm danger" onClick={() => persist(list.filter((_, j) => j !== i), `"${x.k}" dihapus`)}>Hapus</button></li>)}</ul>}
@@ -246,7 +263,7 @@ function Aliases({ value, orders, reload, toast }) {
     <button className="btn ok" onClick={() => {
       if (k.trim().length < 3 || !area) return toast("Isi kata kunci (min. 3 huruf) dan pilih kelurahan dari daftar");
       persist([...list, { k: k.trim(), area }], `"${k.trim()}" disimpan`); setK(""); setArea(""); setKey(key + 1);
-    }}>+ Simpan alamat dikenal</button></section>);
+    }}>+ Simpan alamat dikenal</button></Panel>);
 }
 
 // Jasa kirim pihak ketiga tambahan (Borzo, dll.): tampil di pilihan Kiriman, Dispatch, Laporan. Bawaan tidak bisa dihapus.
@@ -266,7 +283,7 @@ function Couriers({ value, reload, toast }) {
     if (count) return toast(`${r.name} masih dipakai ${count} pesanan. Ganti kirimannya dulu, atau cukup ubah namanya.`);
     save(rows.filter(x => x.key !== r.key), `${r.name} dihapus`);
   }
-  return (<section className="panel"><h2>Jasa kirim pihak ketiga</h2>
+  return (<Panel title="Jasa kirim pihak ketiga">
     <p className="note">Jasa tambahan muncul di pilihan <b>Kiriman</b> (Data pengiriman, Tambah manual, Dispatch) dan di Laporan. Selain Lalamove, statusnya diubah manual: tempel link lacak di Dispatch, lalu <b>Update → Kirim</b> dan <b>Update → Sampai</b> (WhatsApp ke customer ikut terkirim).</p>
     <ul className="hist">{BUILTIN_VIA.map(k => <li key={k} className="inv-row"><div><b>{VIA[k]}</b> <span className="meta">· bawaan{NOTE[k] ? ` · ${NOTE[k]}` : " · status manual"}</span></div></li>)}
       {rows.map((r, i) => <li key={r.key} className="inv-row"><div style={{ flex: 1 }}><input aria-label={`Nama ${r.name}`} value={r.name} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /> <span className="meta">· status manual</span></div>
@@ -274,5 +291,5 @@ function Couriers({ value, reload, toast }) {
           <button className="btn ghost sm danger" disabled={busy} onClick={() => remove(r)}>Hapus</button></div></li>)}</ul>
     <div className="row" style={{ marginTop: 10 }}><input aria-label="Nama jasa kirim baru" placeholder="Nama jasa kirim, mis. Borzo" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === "Enter" && add()} style={{ flex: 1, minWidth: 180 }} />
       <button className="btn primary" disabled={busy || !name.trim()} onClick={add}>+ Tambah</button></div>
-  </section>);
+  </Panel>);
 }
