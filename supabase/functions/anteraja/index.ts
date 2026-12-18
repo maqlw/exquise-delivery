@@ -58,6 +58,24 @@ async function byBooking(db: any, p: any) {
   return error ? null : { ...data[0], ext_awb: w };
 }
 
+// Foto bukti (POD) dari AnterAja berupa link yang hangus 7 hari: diunduh ke penyimpanan kita sekali, jadi "Foto penerima".
+// Nama kolomnya belum pasti, jadi dicari: link http(s) di kunci yang mengandung pod/photo/foto/image/proof.
+function podUrl(x: any, key = ""): string | null {
+  if (typeof x === "string") return /^https?:\/\//.test(x) && /pod|photo|foto|image|img|proof|picture/i.test(key) ? x : null;
+  if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) { const u = podUrl(v, Array.isArray(x) ? key : key + "." + k); if (u) return u; }
+  return null;
+}
+async function grabPod(db: any, o: any, url: string) {
+  try {
+    const img = await fetch(url), b = await img.arrayBuffer(), type = img.headers.get("content-type") || "";
+    if (!img.ok || b.byteLength > 5e6 || !/image\/(jpeg|png|webp)/.test(type)) return null;
+    const path = `${o.token}/anteraja-${o.ext_awb}.${type.split("/")[1].replace("jpeg", "jpg")}`;
+    if ((await db.storage.from("proofs").upload(path, b, { contentType: type, upsert: true })).error) return null;
+    const { data } = await db.from("orders").update({ proof_path: path }).eq("id", o.id).is("proof_path", null).select("id");
+    return data?.length ? path : null;
+  } catch { return null; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const db = createClient(URL_, SERVICE), p = await req.json().catch(() => ({}));
@@ -67,7 +85,10 @@ Deno.serve(async (req) => {
       const got = (req.headers.get("x-api-key") || req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
       if (!k?.value || got !== k.value) return json({ status: 401, info: "Unauthorized", content: {} }, 401);
       const o = (await db.from("orders").select("*").eq("ext_awb", awbOf(p.waybill)).maybeSingle()).data || await byBooking(db, p);
+      await db.from("anteraja_hooks").insert({ waybill: awbOf(p.waybill) || null, booking_id: p.booking_id ?? null, tracking_code: +p.tracking_code || null, order_id: o?.id ?? null, body: p });
       if (o) await syncOne(db, o).catch(e => console.error("hook gagal", o.ext_awb, String(e))); // gagal di sini disusul poll 10 menit
+      const pod = podUrl(p);
+      if (o && pod && !o.proof_path) await grabPod(db, o, pod); // foto ditambahkan tanpa WA, juga untuk pesanan yang sudah ditandai sampai manual
       return json({ status: 200, info: "OK", content: {} });
     }
     if (p.action === "poll") { // pg_cron tiap 10 menit; yang paling lama tidak dicek didahulukan
