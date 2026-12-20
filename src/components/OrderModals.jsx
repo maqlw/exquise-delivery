@@ -163,12 +163,14 @@ export const WaBubbles = ({ logs }) => logs.map(l => l.ok
   ? <div className="bubble" key={l.id}><div className="to">Ke {l.role} · {l.to_phone} · {fmtTime(l.created_at)} · terkirim</div>{l.message}</div>
   : <div className="bubble skip" key={l.id}><div className="to">Ke {l.role} · {l.to_phone} · {fmtTime(l.created_at)}</div>Gagal terkirim: {l.response || "tidak diketahui"}</div>);
 
+// Jam kirim WA yang diantrekan; kalau bukan hari ini (jam tenang) harinya ikut ditulis.
+const waAt = at => { const d = new Date(at), t = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString("id-ID", { weekday: "long" })} ${t}`; };
 export function WaResult({ title, result, logs, onClose }) {
   const skipped = (result?.results || []).filter(r => r.reason === "tanpa No HP"), off = (result?.results || []).filter(r => r.reason === "dimatikan di Pengaturan"), queued = (result?.results || []).filter(r => r.sent && r.at);
   return (
     <Modal title={title} onClose={onClose} footer={<button className="btn primary" onClick={onClose}>Selesai</button>}>
       {result?.error && <div className="banner bad">WhatsApp gagal diproses: {result.error}</div>}
-      {queued.length > 0 && <div className="banner ok">Antre supaya nomor WhatsApp aman: {queued.map(r => `ke ${r.role} terkirim ± ${new Date(r.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`).join(", ")}.</div>}
+      {queued.length > 0 && <div className="banner ok">Antre supaya nomor WhatsApp aman: {queued.map(r => `ke ${r.role} terkirim ± ${waAt(r.at)}`).join(", ")}.</div>}
       <div className="wa"><WaBubbles logs={logs} />
         {skipped.map(r => <div className="bubble skip" key={r.role}><div className="to">Ke {r.role}</div>Tidak dikirim: {r.role} tidak punya No HP. Bagikan link lacak manual.</div>)}
         {off.map(r => <div className="bubble skip" key={"off" + r.role}><div className="to">Ke {r.role}</div>Tidak dikirim: WA ke {r.role} sedang dimatikan di Pengaturan.</div>)}

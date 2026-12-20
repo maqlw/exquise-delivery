@@ -551,3 +551,8 @@ ol.stops li:first-child{border-top:0}
 .fold-h .chev{flex:none;width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-3px);transition:transform .25s;opacity:.6}
 .panel.fold.open .fold-h .chev{transform:rotate(225deg) translateY(-3px)}
 .panel.fold h2{margin:0}
+/* Pengaturan: saklar WA per jasa kirim */
+.wa-send{display:grid;grid-template-columns:1fr 84px 84px;align-items:center;justify-items:center;row-gap:8px}
+.wa-send .r{display:contents}
+.wa-send .h{font-size:12px;font-weight:600;opacity:.7;text-align:center}
+.wa-send .h:first-child,.wa-send .r>span{justify-self:start;text-align:left}

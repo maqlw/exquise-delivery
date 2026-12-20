@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
   // Panggilan dari fungsi server (lalamove: status otomatis) memakai kunci service: baca langsung, tanpa RLS.
   const server = req.headers.get("Authorization") === `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`;
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: o, error } = await (server ? admin : asUser).from("orders").select("id, code, item, address, token, ship_date, sender, sender_phone, recipient, recipient_phone, receiver_name, receiver_relation, fail_reason, status").eq("id", order_id).maybeSingle();
+  const { data: o, error } = await (server ? admin : asUser).from("orders").select("id, code, item, address, token, ship_date, via, sender, sender_phone, recipient, recipient_phone, receiver_name, receiver_relation, fail_reason, status").eq("id", order_id).maybeSingle();
   if (error || !o) return json({ error: "Pesanan tidak ditemukan atau tidak boleh diakses" }, 403);
   if (kind === "kirim" && o.status !== "jalan") return json({ error: "Pesanan belum berstatus Dalam perjalanan" }, 409);
   if (kind === "sampai" && o.status !== "sampai") return json({ error: "Pesanan belum berstatus Sampai" }, 409);
@@ -56,9 +56,11 @@ Deno.serve(async (req) => {
   const claim = async (col: string) => !!(await admin.from("order_groups").update({ [col]: new Date().toISOString() }).eq("id", group.id).is(col, null).select("id")).data?.length;
   const gfill = (k: string) => { const gv: Record<string, string> = { ...vars, jumlah: String(sib.length), sampai: String(sib.filter(x => x.status === "sampai").length), gagal: String(sib.filter(x => x.status === "gagal").length), link: `${SITE}/g/${group.token}` };
     return tpl(k).replace(/\{(\w+)\}/g, (m, v) => gv[v] ?? m); };
-  // Saklar per peran (Pengaturan "WA ke pengirim/penerima"), default ON. OFF = peran itu tidak dikirimi apa pun; klaim grup tidak dipakai.
-  const { data: rs } = await admin.from("settings").select("value").eq("key", "wa_roles").maybeSingle();
-  const on = { pemesan: rs?.value?.pemesan !== false, penerima: rs?.value?.penerima !== false };
+  // Saklar WA (Pengaturan "Kirim WhatsApp otomatis"): saklar utama + per jasa kirim. Bawaan: pengirim ON, penerima OFF.
+  // OFF = peran itu tidak dikirimi apa pun untuk pesanan ini; klaim grup tidak dipakai.
+  const { data: ws } = await admin.from("settings").select("key, value").in("key", ["wa_send", "wa_quiet"]);
+  const send = ws?.find((x: any) => x.key === "wa_send")?.value, quiet = ws?.find((x: any) => x.key === "wa_quiet")?.value, per = send?.by?.[o.via];
+  const on = { pemesan: send?.master !== false && (per?.pemesan ?? true), penerima: send?.master !== false && (per?.penerima ?? false) };
   const msgs: { role: string; phone: string | null; text: string; col?: string; at?: string }[] = [];
   if (kind === "kirim") {
     if (on.pemesan) {
@@ -95,6 +97,8 @@ Deno.serve(async (req) => {
   // Jeda antar WhatsApp (Pengaturan, default 30 dtk): pesan beruntun dijadwalkan lewat parameter schedule Fonnte, bukan dikirim sekaligus.
   const { data: gp } = await admin.from("settings").select("value").eq("key", "wa_gap").maybeSingle();
   const gap = Math.max(0, Math.min(600, Number(gp?.value?.sec ?? 30)));
+  // Jam tenang (bawaan ON, 08-20 WIB): pesan di luar jam itu dijadwalkan ke jam buka berikutnya.
+  const qOn = quiet?.on !== false, qFrom = Number(quiet?.from ?? 8), qTo = Number(quiet?.to ?? 20);
   const results: any[] = (["pemesan", "penerima"] as const).filter(r => !on[r] && (r === "pemesan" || kind === "kirim")).map(role => ({ role, sent: false, reason: "dimatikan di Pengaturan" }));
   for (const m of msgs) {
     if (!m.phone) { results.push({ role: m.role, sent: false, reason: "tanpa No HP" }); continue; }
@@ -107,8 +111,8 @@ Deno.serve(async (req) => {
         form.append("target", m.phone);
         form.append("message", m.text);
         form.append("countryCode", "62");
-        if (gap > 0) {
-          const { data: slot } = await admin.rpc("wa_take_slot", { p_gap: gap });
+        if (gap > 0 || qOn) {
+          const { data: slot } = await admin.rpc("wa_take_slot", { p_gap: gap, ...(qOn && { p_from: qFrom, p_to: qTo }) });
           const at = slot ? new Date(slot).getTime() : 0;
           if (at > Date.now() + 3000) { form.append("schedule", String(Math.floor(at / 1000))); m.at = new Date(at).toISOString(); }
         }
