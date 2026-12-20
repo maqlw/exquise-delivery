@@ -217,12 +217,16 @@ function InternalLink({ toast }) {
 
 // Saklar WA: saklar utama + per jasa kirim (pengirim bawaan ON, penerima bawaan OFF) + jam tenang. Jasa kirim baru muncul sendiri.
 const Sw = ({ on, label, onClick, off, busy }) => <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={busy || off} style={off ? { opacity: .4 } : null} onClick={onClick}><span /></button>;
+const WA_EV = [["kirim", "Pesanan berangkat", "Ke pengirim (link lacak) dan ke penerima. Pesanan grup: 1 WA \"kiriman mulai diantar\"."],
+  ["sampai", "Pesanan sampai", "Ke pengirim: \"sudah diterima oleh ...\". Pesanan grup: 1 WA \"semua kiriman selesai\"."],
+  ["gagal", "Pesanan gagal", "Ke pengirim: \"belum berhasil diantar\" beserta alasannya."]];
 function WaSend({ value, quiet, reload, toast }) {
-  const [v, setV] = useState({ master: value?.master !== false, by: value?.by || {} }), [q, setQ] = useState(quiet?.on !== false), [busy, setBusy] = useState(false);
+  const [v, setV] = useState({ master: value?.master !== false, by: value?.by || {}, ev: value?.ev || {} }), [q, setQ] = useState(quiet?.on !== false), [busy, setBusy] = useState(false);
   const get = (k, r) => v.by[k]?.[r] ?? r === "pemesan";
   const run = async (fn, msg) => { setBusy(true); try { await fn(); toast(msg); reload(); } catch (e) { toast("Gagal: " + e.message); } setBusy(false); };
   const put = (next, msg) => run(async () => { await saveSetting("wa_send", next); setV(next); }, msg);
   const flip = (k, r, label) => put({ ...v, by: { ...v.by, [k]: { pemesan: get(k, "pemesan"), penerima: get(k, "penerima"), [r]: !get(k, r) } } }, `${VIA[k]} · WA ke ${label}: ${get(k, r) ? "OFF" : "ON"}`);
+  const ev = k => v.ev[k] ?? k !== "sampai"; // bawaan: berangkat & gagal ON, sampai OFF
   const from = quiet?.from ?? 8, to = quiet?.to ?? 20, hh = n => String(n).padStart(2, "0") + ".00";
   return (<section className="panel"><h2>Kirim WhatsApp otomatis</h2>
     <div className="row between" style={{ flexWrap: "nowrap", gap: 16 }}>
@@ -232,7 +236,11 @@ function WaSend({ value, quiet, reload, toast }) {
       {Object.entries(VIA).filter(([k]) => k !== "pickup").map(([k, name]) => <div className="r" key={k}><span>{name}</span>
         <Sw busy={busy} on={get(k, "pemesan")} off={!v.master} label={`${name}: WA ke pengirim`} onClick={() => flip(k, "pemesan", "pengirim")} />
         <Sw busy={busy} on={get(k, "penerima")} off={!v.master} label={`${name}: WA ke penerima`} onClick={() => flip(k, "penerima", "penerima")} /></div>)}</div>
-    <p className="note">Ke pengirim: WA saat dikirim, sampai, gagal, dan WA grup. Ke penerima: WA "kiriman sedang dalam perjalanan". Jasa kirim baru otomatis muncul di sini (pengirim ON, penerima OFF).</p>
+    <p className="note">Ke penerima: hanya WA "kiriman sedang dalam perjalanan". Jasa kirim baru otomatis muncul di sini (pengirim ON, penerima OFF).</p>
+    <b>Jenis notifikasi</b>
+    {WA_EV.map(([k, name, note]) => <div className="row between" key={k} style={{ flexWrap: "nowrap", gap: 16 }}>
+      <div>{name}<p className="note">{note}</p></div>
+      <Sw busy={busy} on={ev(k)} off={!v.master} label={`Notifikasi ${name.toLowerCase()}`} onClick={() => put({ ...v, ev: { ...v.ev, [k]: !ev(k) } }, `Notifikasi ${name.toLowerCase()}: ${ev(k) ? "OFF" : "ON"}`)} /></div>)}
     <div className="row between" style={{ flexWrap: "nowrap", gap: 16 }}>
       <div><b>Jam tenang</b><p className="note">{q ? `ON: WhatsApp hanya terkirim jam ${hh(from)}–${hh(to)} WIB. Yang terjadi di luar jam itu ditahan dan terkirim mulai ${hh(from)}.` : "OFF: WhatsApp terkirim jam berapa pun, termasuk tengah malam."}</p></div>
       <Sw busy={busy} on={q} label="Jam tenang WhatsApp" onClick={() => run(async () => { await saveSetting("wa_quiet", { on: !q, from, to }); setQ(!q); }, `Jam tenang: ${q ? "OFF" : "ON"}`)} /></div>

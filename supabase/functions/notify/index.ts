@@ -60,7 +60,9 @@ Deno.serve(async (req) => {
   // OFF = peran itu tidak dikirimi apa pun untuk pesanan ini; klaim grup tidak dipakai.
   const { data: ws } = await admin.from("settings").select("key, value").in("key", ["wa_send", "wa_quiet"]);
   const send = ws?.find((x: any) => x.key === "wa_send")?.value, quiet = ws?.find((x: any) => x.key === "wa_quiet")?.value, per = send?.by?.[o.via];
-  const on = { pemesan: send?.master !== false && (per?.pemesan ?? true), penerima: send?.master !== false && (per?.penerima ?? false) };
+  // Saklar per jenis notifikasi (wa_send.ev). Bawaan: berangkat & gagal ON, sampai OFF. "Grup selesai" ikut saklar sampai.
+  const evOn = (k: string) => send?.ev?.[k] ?? k !== "sampai", live = send?.master !== false && evOn(kind);
+  const on = { pemesan: live && (per?.pemesan ?? true), penerima: live && (per?.penerima ?? false) };
   const msgs: { role: string; phone: string | null; text: string; col?: string; at?: string }[] = [];
   if (kind === "kirim") {
     if (on.pemesan) {
@@ -70,7 +72,7 @@ Deno.serve(async (req) => {
     if (on.penerima) msgs.push({ role: "penerima", phone: o.recipient_phone, text: fill("kirim_penerima") });
   } else if (on.pemesan) {
     if (!group || kind === "gagal") msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill(kind === "sampai" ? "sampai_pemesan" : "gagal_pemesan") });
-    if (group && sib.every(x => ["sampai", "gagal"].includes(x.status)) && await claim("done_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_selesai"), col: "done_sent_at" });
+    if (group && evOn("sampai") && sib.every(x => ["sampai", "gagal"].includes(x.status)) && await claim("done_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_selesai"), col: "done_sent_at" });
   }
 
   // Token dari Pengaturan (app_secrets) kalau ada, kalau tidak dari secret server. fonnte_spares = antrean nomor berikutnya.
