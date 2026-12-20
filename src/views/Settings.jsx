@@ -217,16 +217,17 @@ function InternalLink({ toast }) {
 
 // Saklar WA: saklar utama + per jasa kirim (pengirim bawaan ON, penerima bawaan OFF) + jam tenang. Jasa kirim baru muncul sendiri.
 const Sw = ({ on, label, onClick, off, busy }) => <button className="switch" role="switch" aria-checked={on} aria-label={label} disabled={busy || off} style={off ? { opacity: .4 } : null} onClick={onClick}><span /></button>;
-const WA_EV = [["kirim", "Pesanan berangkat", "Ke pengirim (link lacak) dan ke penerima. Pesanan grup: 1 WA \"kiriman mulai diantar\"."],
-  ["sampai", "Pesanan sampai", "Ke pengirim: \"sudah diterima oleh ...\". Pesanan grup: 1 WA \"semua kiriman selesai\"."],
-  ["gagal", "Pesanan gagal", "Ke pengirim: \"belum berhasil diantar\" beserta alasannya."]];
+const WA_EV = [["kirim", "Pesanan berangkat", "Ke pengirim (link lacak) dan ke penerima."],
+  ["sampai", "Pesanan sampai", "Ke pengirim: \"sudah diterima oleh ...\"."],
+  ["gagal", "Pesanan gagal", "Ke pengirim: \"belum berhasil diantar\" beserta alasannya. Berlaku juga untuk pesanan grup."],
+  ["grup", "Pesanan grup", "1 pengirim dengan banyak penerima di tanggal yang sama: pengirim dapat 1 WA \"kiriman mulai diantar\" dan 1 WA \"semua kiriman selesai\", pengganti WA berangkat/sampai per pesanan. OFF: pengirim grup hanya dapat WA gagal."]];
 function WaSend({ value, quiet, reload, toast }) {
   const [v, setV] = useState({ master: value?.master !== false, by: value?.by || {}, ev: value?.ev || {} }), [q, setQ] = useState(quiet?.on !== false), [busy, setBusy] = useState(false);
   const get = (k, r) => v.by[k]?.[r] ?? r === "pemesan";
   const run = async (fn, msg) => { setBusy(true); try { await fn(); toast(msg); reload(); } catch (e) { toast("Gagal: " + e.message); } setBusy(false); };
   const put = (next, msg) => run(async () => { await saveSetting("wa_send", next); setV(next); }, msg);
   const flip = (k, r, label) => put({ ...v, by: { ...v.by, [k]: { pemesan: get(k, "pemesan"), penerima: get(k, "penerima"), [r]: !get(k, r) } } }, `${VIA[k]} · WA ke ${label}: ${get(k, r) ? "OFF" : "ON"}`);
-  const ev = k => v.ev[k] ?? k !== "sampai"; // bawaan: berangkat & gagal ON, sampai OFF
+  const ev = k => v.ev[k] ?? k !== "sampai"; // bawaan: berangkat, gagal, grup ON; sampai OFF
   const from = quiet?.from ?? 8, to = quiet?.to ?? 20, hh = n => String(n).padStart(2, "0") + ".00";
   return (<section className="panel"><h2>Kirim WhatsApp otomatis</h2>
     <div className="row between" style={{ flexWrap: "nowrap", gap: 16 }}>

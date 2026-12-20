@@ -60,19 +60,18 @@ Deno.serve(async (req) => {
   // OFF = peran itu tidak dikirimi apa pun untuk pesanan ini; klaim grup tidak dipakai.
   const { data: ws } = await admin.from("settings").select("key, value").in("key", ["wa_send", "wa_quiet"]);
   const send = ws?.find((x: any) => x.key === "wa_send")?.value, quiet = ws?.find((x: any) => x.key === "wa_quiet")?.value, per = send?.by?.[o.via];
-  // Saklar per jenis notifikasi (wa_send.ev). Bawaan: berangkat & gagal ON, sampai OFF. "Grup selesai" ikut saklar sampai.
-  const evOn = (k: string) => send?.ev?.[k] ?? k !== "sampai", live = send?.master !== false && evOn(kind);
-  const on = { pemesan: live && (per?.pemesan ?? true), penerima: live && (per?.penerima ?? false) };
+  // Saklar per jenis notifikasi (wa_send.ev). Bawaan: berangkat, gagal, grup ON; sampai OFF.
+  // Pesanan grup: WA "mulai" & "selesai" ke pengirim ikut saklar grup, bukan saklar berangkat/sampai.
+  const evOn = (k: string) => send?.ev?.[k] ?? k !== "sampai", master = send?.master !== false, pem = master && (per?.pemesan ?? true);
+  const can = { solo: pem && evOn(kind), grup: pem && evOn("grup"), penerima: master && (per?.penerima ?? false) && evOn("kirim") };
   const msgs: { role: string; phone: string | null; text: string; col?: string; at?: string }[] = [];
   if (kind === "kirim") {
-    if (on.pemesan) {
-      if (!group) msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill("kirim_pemesan") });
-      else if (await claim("started_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_mulai"), col: "started_sent_at" });
-    }
-    if (on.penerima) msgs.push({ role: "penerima", phone: o.recipient_phone, text: fill("kirim_penerima") });
-  } else if (on.pemesan) {
-    if (!group || kind === "gagal") msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill(kind === "sampai" ? "sampai_pemesan" : "gagal_pemesan") });
-    if (group && evOn("sampai") && sib.every(x => ["sampai", "gagal"].includes(x.status)) && await claim("done_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_selesai"), col: "done_sent_at" });
+    if (!group) { if (can.solo) msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill("kirim_pemesan") }); }
+    else if (can.grup && await claim("started_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_mulai"), col: "started_sent_at" });
+    if (can.penerima) msgs.push({ role: "penerima", phone: o.recipient_phone, text: fill("kirim_penerima") });
+  } else {
+    if ((!group || kind === "gagal") && can.solo) msgs.push({ role: "pemesan", phone: o.sender_phone, text: fill(kind === "sampai" ? "sampai_pemesan" : "gagal_pemesan") });
+    if (group && can.grup && sib.every(x => ["sampai", "gagal"].includes(x.status)) && await claim("done_sent_at")) msgs.push({ role: "pemesan", phone: o.sender_phone, text: gfill("grup_selesai"), col: "done_sent_at" });
   }
 
   // Token dari Pengaturan (app_secrets) kalau ada, kalau tidak dari secret server. fonnte_spares = antrean nomor berikutnya.
@@ -101,7 +100,8 @@ Deno.serve(async (req) => {
   const gap = Math.max(0, Math.min(600, Number(gp?.value?.sec ?? 30)));
   // Jam tenang (bawaan ON, 08-20 WIB): pesan di luar jam itu dijadwalkan ke jam buka berikutnya.
   const qOn = quiet?.on !== false, qFrom = Number(quiet?.from ?? 8), qTo = Number(quiet?.to ?? 20);
-  const results: any[] = (["pemesan", "penerima"] as const).filter(r => !on[r] && (r === "pemesan" || kind === "kirim")).map(role => ({ role, sent: false, reason: "dimatikan di Pengaturan" }));
+  const off = { pemesan: group ? !can.grup && !(kind === "gagal" && can.solo) : !can.solo, penerima: kind === "kirim" && !can.penerima };
+  const results: any[] = (["pemesan", "penerima"] as const).filter(r => off[r]).map(role => ({ role, sent: false, reason: "dimatikan di Pengaturan" }));
   for (const m of msgs) {
     if (!m.phone) { results.push({ role: m.role, sent: false, reason: "tanpa No HP" }); continue; }
     if (/^62[2-7]/.test(m.phone)) { results.push({ role: m.role, sent: false, reason: "telepon rumah/kantor, bukan WhatsApp" }); continue; }
