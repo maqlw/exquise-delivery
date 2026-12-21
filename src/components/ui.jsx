@@ -41,7 +41,7 @@ export const Timeline = ({ steps }) => <ol className="tl2">{steps.map(([t, d, st
 
 export function useToast() {
   const [msg, setMsg] = useState("");
-  const show = useCallback(m => { setMsg(m); clearTimeout(show.t); show.t = setTimeout(() => setMsg(""), 3200); }, []);
+  const show = useCallback(m => { setMsg(m); clearTimeout(show.t); show.t = setTimeout(() => setMsg(""), Math.min(12000, Math.max(3200, String(m).length * 60))); }, []); // pesan panjang tampil lebih lama
   return [msg ? <div className="toast" role="status">{msg}</div> : null, show];
 }
 

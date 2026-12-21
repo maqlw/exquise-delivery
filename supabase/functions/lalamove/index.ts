@@ -200,7 +200,16 @@ Deno.serve(async (req) => {
       const id = String(payload.llm_id ?? "").replace(/\D/g, "").slice(0, 30);
       if (id.length < 8) return json({ error: "Order ID tidak valid. Salin nomor Order ID dari detail pesanan di aplikasi Lalamove." }, 400);
       if (o.llm_order_id && o.llm_order_id !== id && !["CANCELED", "REJECTED", "EXPIRED"].includes(o.llm_status)) return json({ error: "Pesanan ini sudah terhubung ke order Lalamove lain yang masih aktif" }, 409);
-      let r: any; try { r = await llm("GET", `/v3/orders/${id}`); } catch { return json({ error: "Order ID tidak ditemukan di akun Lalamove ini. Cek lagi nomornya." }, 404); }
+      let r: any; try { r = await llm("GET", `/v3/orders/${id}`); } catch (e) {
+        // Tampilkan alasan asli dari Lalamove supaya tim tahu: nomor salah, atau order dari akun Lalamove lain.
+        const m = String((e as Error).message || e), code = /^Lalamove (\d+)/.exec(m)?.[1];
+        console.error("link gagal", id, m);
+        const why = code === "404" ? "Order ID tidak ada di akun Lalamove yang tersambung ke sistem. Biasanya karena dipesan dari akun Lalamove lain (mis. HP pribadi/akun outlet lain), atau nomornya salah ketik."
+          : code === "401" || code === "403" ? "Order ini bukan milik akun Lalamove yang tersambung ke sistem (dipesan dari akun lain)."
+          : code === "400" || code === "422" ? "Format Order ID ditolak Lalamove. Salin ulang nomor Order ID dari detail pesanan."
+          : "Lalamove belum bisa membaca order ini.";
+        return json({ error: `${why} (Jawaban Lalamove: ${m.replace(/^Lalamove /, "").slice(0, 200)})` }, 404);
+      }
       const drops = (r.stops || []).slice(1), hp = (p: unknown) => String(p ?? "").replace(/\D/g, "").replace(/^0/, "62");
       // 1 order Lalamove bisa berisi beberapa alamat: cocokkan lewat No HP penerima, kalau tidak bisa admin memilih alamatnya.
       const key = (i: number) => `#${i + 1}`; // urutan alamat di order (lihat stopOf)
