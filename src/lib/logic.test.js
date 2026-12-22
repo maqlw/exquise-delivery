@@ -181,3 +181,10 @@ test("Kolom driver berisi jasa kirim dari Pengaturan (ANTERAJA = ANTER AJA) masu
   assert.ok(!orders[0].issues.some(([, m]) => /bukan nama kurir/.test(m)));
   setExtVia([]);
 });
+
+test("Jenis kiriman laporan dibaca dari nama produk", async () => {
+  const { prodKind } = await import("./logic.js");
+  for (const [item, k] of [["Hampers Christmas 2026 - Celebrate (4PCS)", "hampers"], ["HAMPER AFTERGLO", "hampers"], ["Beam Small Soft Box (22,5x22,5x11 cm)", "hampers"], ["Hampers Perfect + Voucher MAP 100K", "hampers"],
+    ["FG Laurent D20 - New + Voucher MAP 100K", "cake"], ["Lauren D16", "cake"], ["CAKE", "cake"], ["London Layer Cake 18x18 +Hampers Magnificent", "campur"], ["FG Pascale D20 =Hampers Magnificent", "campur"],
+    ["INVOICE", "invoice"], ["Voucher MAP 100K", "lain"], ["Cranberry Almond Cookies Natal 2026 - Adelle", "lain"], ["081384700094", "lain"], [null, "lain"]]) assert.equal(prodKind(item), k, String(item));
+});

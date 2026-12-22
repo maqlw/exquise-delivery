@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { reportOrders, attemptsRange } from "../lib/api.js";
-import { LABEL, VIA, dmy, todayYmd, nearestWil } from "../lib/logic.js";
+import { LABEL, VIA, KINDS, prodKind, dmy, todayYmd, nearestWil } from "../lib/logic.js";
 
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function preset(k) {
@@ -9,10 +9,12 @@ function preset(k) {
   if (k === "7") return [ymd(new Date(y, m, t.getDate() - 6)), todayYmd()];
   if (k === "month") return [ymd(new Date(y, m, 1)), ymd(new Date(y, m + 1, 0))];
   if (k === "last") return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+  if (k === "year") return [`${y}-01-01`, `${y}-12-31`];
 }
-const PRESETS = [["today", "Hari ini"], ["7", "7 hari"], ["month", "Bulan ini"], ["last", "Bulan lalu"]];
+const PRESETS = [["today", "Hari ini"], ["7", "7 hari"], ["month", "Bulan ini"], ["last", "Bulan lalu"], ["year", "Tahun ini"]];
 // Daerah diambil dari kelurahan terdekat ke titik peta, jadi data lama (area umum) dan baru dikelompokkan sama.
 const LEVELS = [["d", "Kecamatan", w => `${w.d}, ${w.c}`], ["c", "Kota", w => w.c], ["v", "Kelurahan", w => w.name]];
+const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const count = (list, key) => Object.entries(list.reduce((m, o) => { const k = key(o); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
 
 export default function Report({ origins }) {
@@ -20,8 +22,10 @@ export default function Report({ origins }) {
   useEffect(() => {
     if (!range[0] || !range[1] || range[0] > range[1]) return;
     setRows(null); setErr("");
-    reportOrders(...range).then(setRows).catch(e => setErr(e.message));
-    attemptsRange(...range).then(setTries).catch(() => setTries([]));
+    let on = true; // ganti rentang sebelum selesai memuat: hasil lama diabaikan
+    reportOrders(...range).then(r => on && setRows(r)).catch(e => on && setErr(e.message));
+    attemptsRange(...range).then(t => on && setTries(t)).catch(() => on && setTries([]));
+    return () => { on = false; };
   }, [range[0], range[1]]);
   const active = PRESETS.find(([k]) => preset(k).join() === range.join())?.[0];
   const head = (<>
@@ -38,7 +42,8 @@ export default function Report({ origins }) {
   const by = Object.fromEntries(count(rows, st)), mapped = rows.filter(o => o.lat != null && o.via !== "pickup").map(o => ({ ...o, w: nearestWil(o.lat, o.lng) }));
   const durs = rows.filter(o => o.status === "sampai" && o.sent_at && o.delivered_at).map(o => (new Date(o.delivered_at) - new Date(o.sent_at)) / 60000).filter(m => m > 0 && m < 600);
   const avg = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null;
-  const days = count(rows, o => o.ship_date).sort((a, b) => a[0] < b[0] ? -1 : 1), dmax = Math.max(1, ...days.map(d => d[1]));
+  const monthly = new Set(rows.map(o => o.ship_date)).size > 62; // rentang panjang: digabung per bulan
+  const days = count(rows, o => monthly ? o.ship_date.slice(0, 7) : o.ship_date).sort((a, b) => a[0] < b[0] ? -1 : 1), dmax = Math.max(1, ...days.map(d => d[1]));
   const areas = count(mapped, o => LEVELS.find(l => l[0] === lvl)[2](o.w)), amax = Math.max(1, ...areas.map(a => a[1]));
   return (<>
     {head}
@@ -50,6 +55,7 @@ export default function Report({ origins }) {
       <div className={`kpi ${tries.length ? "bad" : ""}`}><span>Kirim ulang · biaya</span><b>{tries.length}× · Rp {tries.reduce((a, t) => a + (t.cost || 0), 0).toLocaleString("id-ID")}</b></div>
       <div className="kpi"><span>Rata-rata kirim → sampai</span><b>{avg != null ? `${avg} mnt` : "–"}</b></div></div>
     <div className="grid" style={{ marginTop: 16 }}><div className="stack">
+      <Kinds rows={rows} />
       <section className="panel"><h2>Daerah tujuan terbanyak</h2>
         <div className="seg" role="group" aria-label="Tingkat daerah">{LEVELS.map(([k, t]) => <button key={k} aria-pressed={lvl === k} onClick={() => setLvl(k)}>{t}</button>)}</div>
         {areas.length ? <ol className="bars">{areas.slice(0, 15).map(([a, n], i) => <li key={a}><span className="bl"><b>{i + 1}.</b> {a}</span><span className="bt"><i style={{ width: `${100 * n / amax}%` }} /></span><span className="bn">{n}</span></li>)}</ol>
@@ -64,7 +70,7 @@ export default function Report({ origins }) {
               <td data-label="Ongkir" className="mono">{k === "lalamove" ? (fee ? `Rp ${fee.toLocaleString("id-ID")}` : "–") : k === "internal" ? "kurir sendiri" : k === "pickup" ? "–" : "dicatat di aplikasinya"}</td></tr>); })}
         </tbody></table></div>
         <p className="note">Ongkir Lalamove dihitung dari order yang dipesan lewat aplikasi ini (tidak termasuk yang dibatalkan). GoSend dan Grab masih dipesan manual, jadi ongkirnya belum tercatat.</p></section>
-      {days.length > 1 && <section className="panel"><h2>Per hari</h2><ol className="bars">{days.map(([d, n]) => <li key={d}><span className="bl">{dmy(d)}</span><span className="bt"><i style={{ width: `${100 * n / dmax}%` }} /></span><span className="bn">{n}</span></li>)}</ol></section>}
+      {days.length > 1 && <section className="panel"><h2>{monthly ? "Per bulan" : "Per hari"}</h2><ol className="bars">{days.map(([d, n]) => <li key={d}><span className="bl">{monthly ? `${BULAN[+d.slice(5) - 1]} ${d.slice(0, 4)}` : dmy(d)}</span><span className="bt"><i style={{ width: `${100 * n / dmax}%` }} /></span><span className="bn">{n}</span></li>)}</ol></section>}
     </div><div className="stack">
       <section className="panel"><h2>Peta sebaran</h2><BubbleMap pts={mapped} origins={Object.values(origins)} /><p className="note">Lingkaran makin besar = makin banyak kiriman ke kecamatan itu. Kotak hitam = lokasi asal.</p></section>
       <section className="panel"><h2>Status & cara kirim</h2><ol className="bars">
@@ -73,6 +79,19 @@ export default function Report({ origins }) {
         <h3 style={{ marginTop: 12 }}>Per cara kirim</h3><ol className="bars">{count(rows, o => VIA[o.via] || o.via).map(([k, n]) => <li key={k}><span className="bl">{k}</span><span className="bt"><i style={{ width: `${100 * n / rows.length}%` }} /></span><span className="bn">{n}</span></li>)}</ol></section>
     </div></div>
   </>);
+}
+
+// Hampers / cake / invoice, dibaca dari nama produk. Pick up dipisah karena bukan pengiriman.
+function Kinds({ rows }) {
+  const list = rows.map(o => ({ ...o, k: prodKind(o.item) })), other = count(list.filter(o => o.k === "lain"), o => (o.item || "").trim() || "(kosong)");
+  return (<section className="panel"><h2>Jenis kiriman</h2>
+    <div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Jenis</th><th>Pengiriman</th><th>Sampai</th><th>Gagal</th><th>Belum selesai</th><th>Pick up</th></tr></thead><tbody>
+      {[...Object.entries(KINDS), ["", "Total"]].map(([k, t]) => { const all = k ? list.filter(o => o.k === k) : list, l = all.filter(o => o.via !== "pickup"), n = s => l.filter(o => o.status === s).length;
+        return (<tr key={t}><td data-label="Jenis"><b>{t}</b></td><td data-label="Pengiriman" className="mono"><b>{l.length}</b></td><td data-label="Sampai" className="mono">{n("sampai")}</td><td data-label="Gagal" className="mono">{n("gagal")}</td>
+          <td data-label="Belum selesai" className="mono">{l.length - n("sampai") - n("gagal")}</td><td data-label="Pick up" className="mono">{all.length - l.length}</td></tr>); })}
+    </tbody></table></div>
+    <p className="note">Dihitung per nomor pesanan (1 GD = 1), bukan jumlah pcs. Jenis dibaca dari nama produk; voucher yang ikut cake atau hampers tidak dihitung terpisah.</p>
+    {other.length > 0 && <details><summary className="note">Isi "Lainnya" · {other.length} nama produk</summary><ul className="iss">{other.slice(0, 50).map(([t, n]) => <li key={t}>{n}× {t}</li>)}{other.length > 50 && <li>dan {other.length - 50} nama lain</li>}</ul></details>}</section>);
 }
 
 // Lingkaran per kecamatan di atas grid ±1 km (tanpa ubin peta), sama gaya dengan peta rute.

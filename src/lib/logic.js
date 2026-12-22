@@ -330,3 +330,13 @@ export function plan(orders, origins, couriers, sent, auto = true) {
   }
   return out;
 }
+
+// ---------- jenis kiriman untuk Laporan ----------
+// Dibaca dari nama produk; 1 pesanan = 1 jenis. Voucher/cookies yang ikut cake atau hampers tidak mengubah jenisnya.
+export const KINDS = { hampers: "Hampers", cake: "Cake", campur: "Hampers + cake", invoice: "Invoice", lain: "Lainnya" };
+const HAMP = /ham?per|hempres|pers christmas|ch(ri|ir)s?tmas|ristmas|celebrate|\bdream\b|everlight|afterglo|\bbeam\b|\bfable\b|\bglim\b|permata|\bhallo\b|jubilee|\binspire\b|\bperfect\b|magnificent|excellent|soft box/i;
+const CAKE = /cake|laurent|pascale|alena|anais|hanami|ichiharu|kyoto|tiramisu|klepon|kelpon|avocado|lapis|london|cherry|choco\w* mint|\btart\b|chiffon|fromage|blueberry|\bd\s?\d{2}|diameter/i;
+export function prodKind(item) {
+  const p = String(item || "").split(/[+=]/), h = p.some(x => HAMP.test(x)), c = p.some(x => !HAMP.test(x) && CAKE.test(x));
+  return h && c ? "campur" : h ? "hampers" : c ? "cake" : /invoice|faktur|kwitansi/i.test(item || "") ? "invoice" : "lain";
+}

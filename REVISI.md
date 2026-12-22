@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v086** | 22/12/2026 | Laporan: panel "Jenis kiriman" (Hampers, Cake, Hampers + cake, Invoice, Lainnya) dengan jumlah pengiriman, sampai, gagal, belum selesai, dan pick up. Mengikuti filter tanggal yang ada; ditambah pilihan cepat "Tahun ini". Data laporan sekarang diambil bertahap per 1000 baris supaya rentang bulanan/tahunan tidak terpotong, dan grafik per hari jadi per bulan kalau rentangnya lebih dari 62 hari kirim. |
 | **v085** | 21/12/2026 | Link invoice (/invoice/…) yang dibagikan di WhatsApp sekarang punya kartu preview sendiri: logo & nama Kreasi Digital Nusantara, nomor invoice, nominal, dan status (Lunas / Belum dibayar), bukan "Lacak pesanan · Exquise Patisserie". Hanya lacak.php & .htaccess. |
 | **v084** | 21/12/2026 | Lalamove: kalau Order ID gagal disambungkan, pesan error sekarang menampilkan alasan asli dari Lalamove (mis. order tidak ada di akun yang tersambung / dipesan dari akun Lalamove lain / nomor salah), bukan pesan umum. Pesan pemberitahuan yang panjang tampil lebih lama (maks 12 detik). |
 | **v083** | 20/12/2026 | WhatsApp: saklar "Pesanan grup" (bawaan ON) di Pengaturan > "Kirim WhatsApp otomatis" > "Jenis notifikasi". Mengatur 2 WA grup ke pengirim ("kiriman mulai diantar" dan "semua kiriman selesai"), terpisah dari saklar berangkat/sampai. OFF: pengirim pesanan grup hanya dapat WA gagal; tidak kembali ke WA per pesanan. |

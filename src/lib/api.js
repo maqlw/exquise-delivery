@@ -35,7 +35,14 @@ export async function loadMaster() {
 }
 export const saveSetting = async (key, value) => must(await sb.from("settings").upsert({ key, value, updated_at: new Date().toISOString() }));
 // Laporan: pesanan dalam rentang tanggal kirim (inklusif).
-export const reportOrders = async (from, to) => must(await sb.from("orders").select("ship_date, status, via, origin_id, area, lat, lng, sent_at, delivered_at, llm_price, llm_status").gte("ship_date", from).lte("ship_date", to).limit(10000));
+// Diambil per 1000 baris (batas sekali ambil di server), supaya laporan bulanan/tahunan tidak terpotong.
+export async function reportOrders(from, to) {
+  const all = [];
+  for (;;) {
+    const page = must(await sb.from("orders").select("ship_date, status, via, origin_id, area, lat, lng, sent_at, delivered_at, llm_price, llm_status, item").gte("ship_date", from).lte("ship_date", to).order("ship_date").order("id").range(all.length, all.length + 999));
+    all.push(...page); if (page.length < 1000) return all;
+  }
+}
 // Cari pesanan di SEMUA tanggal (menu Lacak). Tanda kutip membuat koma/kurung di kata kunci aman untuk filter or().
 export async function searchOrders(q) {
   const s = q.replace(/["\\%]/g, " ").trim(), d = s.replace(/\D/g, "").replace(/^0/, ""); // 0812… dicari sebagai 812… (tersimpan 62812…)
