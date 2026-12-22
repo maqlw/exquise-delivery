@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { reportOrders, attemptsRange } from "../lib/api.js";
-import { LABEL, VIA, KINDS, prodKind, dmy, todayYmd, nearestWil } from "../lib/logic.js";
+import { LABEL, VIA, KINDS, prodKind, hasVoucher, dmy, todayYmd, nearestWil } from "../lib/logic.js";
 
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function preset(k) {
@@ -84,13 +84,15 @@ export default function Report({ origins }) {
 // Hampers / cake / invoice, dibaca dari nama produk. Pick up dipisah karena bukan pengiriman.
 function Kinds({ rows }) {
   const list = rows.map(o => ({ ...o, k: prodKind(o.item) })), other = count(list.filter(o => o.k === "lain"), o => (o.item || "").trim() || "(kosong)");
+  const vou = list.filter(o => o.via !== "pickup" && hasVoucher(o.item)), solo = vou.filter(o => o.k === "voucher").length;
   return (<section className="panel"><h2>Jenis kiriman</h2>
     <div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Jenis</th><th>Pengiriman</th><th>Sampai</th><th>Gagal</th><th>Belum selesai</th><th>Pick up</th></tr></thead><tbody>
       {[...Object.entries(KINDS), ["", "Total"]].map(([k, t]) => { const all = k ? list.filter(o => o.k === k) : list, l = all.filter(o => o.via !== "pickup"), n = s => l.filter(o => o.status === s).length;
         return (<tr key={t}><td data-label="Jenis"><b>{t}</b></td><td data-label="Pengiriman" className="mono"><b>{l.length}</b></td><td data-label="Sampai" className="mono">{n("sampai")}</td><td data-label="Gagal" className="mono">{n("gagal")}</td>
           <td data-label="Belum selesai" className="mono">{l.length - n("sampai") - n("gagal")}</td><td data-label="Pick up" className="mono">{all.length - l.length}</td></tr>); })}
     </tbody></table></div>
-    <p className="note">Dihitung per nomor pesanan (1 GD = 1), bukan jumlah pcs. Jenis dibaca dari nama produk; voucher yang ikut cake atau hampers tidak dihitung terpisah.</p>
+    {vou.length > 0 && <p className="note"><b>Voucher MAP: {vou.length} pengiriman</b> ({solo} voucher saja, {vou.length - solo} ikut barang lain). Baris "Voucher MAP" di atas hanya yang isinya voucher saja.</p>}
+    <p className="note">Dihitung per nomor pesanan (1 GD = 1), bukan jumlah pcs. Jenis dibaca dari nama produk.</p>
     {other.length > 0 && <details><summary className="note">Isi "Lainnya" · {other.length} nama produk</summary><ul className="iss">{other.slice(0, 50).map(([t, n]) => <li key={t}>{n}× {t}</li>)}{other.length > 50 && <li>dan {other.length - 50} nama lain</li>}</ul></details>}</section>);
 }
 
