@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v088** | 22/12/2026 | Laporan, panel "Jenis kiriman": tabel rincian voucher MAP per barang yang dibarengi (voucher saja, + cake, + hampers, + hampers dan cake, dan seterusnya) dengan jumlah pengiriman, sampai, gagal, belum selesai, dan pick up. |
 | **v087** | 22/12/2026 | Laporan, panel "Jenis kiriman": baris baru "Cookies" dan "Voucher MAP" (isinya voucher saja), tadinya masuk "Lainnya", dan keterangan total pengiriman yang membawa voucher MAP, termasuk yang ikut barang lain. |
 | **v086** | 22/12/2026 | Laporan: panel "Jenis kiriman" (Hampers, Cake, Hampers + cake, Invoice, Lainnya) dengan jumlah pengiriman, sampai, gagal, belum selesai, dan pick up. Mengikuti filter tanggal yang ada; ditambah pilihan cepat "Tahun ini". Data laporan sekarang diambil bertahap per 1000 baris supaya rentang bulanan/tahunan tidak terpotong, dan grafik per hari jadi per bulan kalau rentangnya lebih dari 62 hari kirim. |
 | **v085** | 21/12/2026 | Link invoice (/invoice/…) yang dibagikan di WhatsApp sekarang punya kartu preview sendiri: logo & nama Kreasi Digital Nusantara, nomor invoice, nominal, dan status (Lunas / Belum dibayar), bukan "Lacak pesanan · Exquise Patisserie". Hanya lacak.php & .htaccess. |

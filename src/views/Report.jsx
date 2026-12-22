@@ -83,17 +83,21 @@ export default function Report({ origins }) {
 
 // Hampers / cake / invoice, dibaca dari nama produk. Pick up dipisah karena bukan pengiriman.
 function Kinds({ rows }) {
-  const list = rows.map(o => ({ ...o, k: prodKind(o.item) })), other = count(list.filter(o => o.k === "lain"), o => (o.item || "").trim() || "(kosong)");
-  const vou = list.filter(o => o.via !== "pickup" && hasVoucher(o.item)), solo = vou.filter(o => o.k === "voucher").length;
+  const list = rows.map(o => ({ ...o, k: prodKind(o.item) })), other = count(list.filter(o => o.k === "lain"), o => (o.item || "").trim() || "(kosong)"), vou = list.filter(o => hasVoucher(o.item));
   return (<section className="panel"><h2>Jenis kiriman</h2>
-    <div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Jenis</th><th>Pengiriman</th><th>Sampai</th><th>Gagal</th><th>Belum selesai</th><th>Pick up</th></tr></thead><tbody>
-      {[...Object.entries(KINDS), ["", "Total"]].map(([k, t]) => { const all = k ? list.filter(o => o.k === k) : list, l = all.filter(o => o.via !== "pickup"), n = s => l.filter(o => o.status === s).length;
-        return (<tr key={t}><td data-label="Jenis"><b>{t}</b></td><td data-label="Pengiriman" className="mono"><b>{l.length}</b></td><td data-label="Sampai" className="mono">{n("sampai")}</td><td data-label="Gagal" className="mono">{n("gagal")}</td>
-          <td data-label="Belum selesai" className="mono">{l.length - n("sampai") - n("gagal")}</td><td data-label="Pick up" className="mono">{all.length - l.length}</td></tr>); })}
-    </tbody></table></div>
-    {vou.length > 0 && <p className="note"><b>Voucher MAP: {vou.length} pengiriman</b> ({solo} voucher saja, {vou.length - solo} ikut barang lain). Baris "Voucher MAP" di atas hanya yang isinya voucher saja.</p>}
+    <KindTable list={list} kinds={Object.entries(KINDS)} />
     <p className="note">Dihitung per nomor pesanan (1 GD = 1), bukan jumlah pcs. Jenis dibaca dari nama produk.</p>
+    {vou.length > 0 && <><h3 style={{ marginTop: 12 }}>Voucher MAP dan barang yang dibarengi</h3>
+      <KindTable list={vou} kinds={[["voucher", "Voucher MAP saja"], ...Object.entries(KINDS).filter(([k]) => k !== "voucher" && vou.some(o => o.k === k)).map(([k, t]) => [k, `Voucher MAP + ${t.toLowerCase()}`])]} />
+      <p className="note">Rincian dari tabel di atas, bukan tambahan: "Voucher MAP + cake" sudah termasuk di baris Cake, begitu juga yang lain.</p></>}
     {other.length > 0 && <details><summary className="note">Isi "Lainnya" · {other.length} nama produk</summary><ul className="iss">{other.slice(0, 50).map(([t, n]) => <li key={t}>{n}× {t}</li>)}{other.length > 50 && <li>dan {other.length - 50} nama lain</li>}</ul></details>}</section>);
+}
+function KindTable({ list, kinds }) {
+  return (<div className="tablewrap"><table className="rtable ltable"><thead><tr><th>Jenis</th><th>Pengiriman</th><th>Sampai</th><th>Gagal</th><th>Belum selesai</th><th>Pick up</th></tr></thead><tbody>
+    {[...kinds, ["", "Total"]].map(([k, t]) => { const all = k ? list.filter(o => o.k === k) : list, l = all.filter(o => o.via !== "pickup"), n = s => l.filter(o => o.status === s).length;
+      return (<tr key={t}><td data-label="Jenis"><b>{t}</b></td><td data-label="Pengiriman" className="mono"><b>{l.length}</b></td><td data-label="Sampai" className="mono">{n("sampai")}</td><td data-label="Gagal" className="mono">{n("gagal")}</td>
+        <td data-label="Belum selesai" className="mono">{l.length - n("sampai") - n("gagal")}</td><td data-label="Pick up" className="mono">{all.length - l.length}</td></tr>); })}
+  </tbody></table></div>);
 }
 
 // Lingkaran per kecamatan di atas grid ±1 km (tanpa ubin peta), sama gaya dengan peta rute.
