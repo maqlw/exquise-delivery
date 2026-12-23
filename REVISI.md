@@ -13,6 +13,7 @@ Perubahan database selalu dibuat menambah (tidak menghapus kolom), jadi versi la
 
 | Versi | Tanggal | Isi perubahan |
 |---|---|---|
+| **v089** | 23/12/2026 | Dispatch, kotak "Resi AnterAja belum nyambung": daftar cuma tampil 5 baris dulu, ada tombol "Lihat semua (N)" buat buka semuanya dan "Tampilkan 5 saja" buat nutup lagi. Jumlah di judul tetap total. |
 | **v088** | 22/12/2026 | Laporan, panel "Jenis kiriman": tabel rincian voucher MAP per barang yang dibarengi (voucher saja, + cake, + hampers, + hampers dan cake, dan seterusnya) dengan jumlah pengiriman, sampai, gagal, belum selesai, dan pick up. |
 | **v087** | 22/12/2026 | Laporan, panel "Jenis kiriman": baris baru "Cookies" dan "Voucher MAP" (isinya voucher saja), tadinya masuk "Lainnya", dan keterangan total pengiriman yang membawa voucher MAP, termasuk yang ikut barang lain. |
 | **v086** | 22/12/2026 | Laporan: panel "Jenis kiriman" (Hampers, Cake, Hampers + cake, Invoice, Lainnya) dengan jumlah pengiriman, sampai, gagal, belum selesai, dan pick up. Mengikuti filter tanggal yang ada; ditambah pilihan cepat "Tahun ini". Data laporan sekarang diambil bertahap per 1000 baris supaya rentang bulanan/tahunan tidak terpotong, dan grafik per hari jadi per bulan kalau rentangnya lebih dari 62 hari kirim. |

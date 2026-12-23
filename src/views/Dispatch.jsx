@@ -254,7 +254,7 @@ function AwbBulk({ toast, reload }) {
 
 // Resi yang dikirim AnterAja (webhook) tapi belum ketemu pesanannya. Membuka daftar ini sekaligus mencoba menyambungkan lagi.
 export function AwbPending({ toast, reload }) {
-  const [list, setList] = useState([]), [busy, setBusy] = useState(false);
+  const [list, setList] = useState([]), [busy, setBusy] = useState(false), [all, setAll] = useState(false);
   async function load(manual) {
     setBusy(true);
     try { const r = await anteraja("pending"); setList(r.list || []); if (r.linked) { toast(`${r.linked} resi AnterAja tersambung otomatis`); reload(); } else if (manual) toast(r.list?.length ? "Masih belum ketemu pesanannya" : "Semua resi sudah tersambung"); }
@@ -267,10 +267,11 @@ export function AwbPending({ toast, reload }) {
   return (<div className="banner warn" style={{ margin: "10px 0", display: "block" }}>
     <b>Resi AnterAja belum nyambung · {list.length}</b>
     <p className="note" style={{ margin: "4px 0 8px" }}>AnterAja sudah mengirim resi ini, tapi kode pesanannya belum ada di sistem. Upload pesanannya (resi nyambung sendiri) atau tempel resinya di pesanan yang benar.</p>
-    <ul style={{ margin: 0, paddingLeft: 18 }}>{list.map(x => <li key={x.waybill} style={{ marginBottom: 4 }}>
+    <ul style={{ margin: 0, paddingLeft: 18 }}>{(all ? list : list.slice(0, 5)).map(x => <li key={x.waybill} style={{ marginBottom: 4 }}>
       <span className="mono">{x.waybill}</span> · {x.booking_id ? <b>{x.booking_id}</b> : "tanpa kode"} · <span className="meta">{x.msg || `status ${x.code ?? "-"}`} · {new Date(x.at).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       {" "}<button type="button" className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(x.waybill).then(() => toast("Resi disalin"), () => toast(x.waybill))}>Salin resi</button>
       {" "}<button type="button" className="btn ghost sm" onClick={() => confirm(`Sembunyikan resi ${x.waybill} dari daftar ini? (mis. resi uji / bukan pesanan Exquise)`) && hide(x.waybill)}>Sembunyikan</button></li>)}</ul>
+    {list.length > 5 && <button type="button" className="btn ghost sm" style={{ marginTop: 6, marginRight: 6 }} onClick={() => setAll(v => !v)}>{all ? "Tampilkan 5 saja" : `Lihat semua (${list.length})`}</button>}
     <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => load(true)}>{busy ? "Mencocokkan…" : "Cocokkan ulang"}</button></div>);
 }
 
